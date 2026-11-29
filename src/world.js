@@ -12,6 +12,7 @@ import {
 import { buildFarm } from './farm.js';
 import { buildSmoke, buildFireflies } from './fx.js';
 import { buildNature } from './nature.js';
+import { createMotes, createBirds } from './life.js';
 import { buildInhabitants } from './inhabitants.js';
 import { addRectCollider } from './collision.js';
 import { paintMaterial } from './paint.js';
@@ -163,6 +164,14 @@ export function buildWorld(scene) {
   ];
   const nature = buildNature(voxel, keepouts);
   group.add(nature.group);
+
+  /* ---- 空气：浮尘与飞鸟 ----
+     浮尘用加色点云（白天最明显），飞鸟是几片小剪影在天上慢慢绕。
+     两者都很轻，但画面会从"一张图"变成"一个下午"。 */
+  const motes = createMotes(170, 90210);
+  group.add(motes.object);
+  const birds = createBirds(5, 4242);
+  group.add(birds.object);
   for (const s of houseSigns) group.add(s);
 
   /* ---- 氛围粒子：烟囱冒烟 + 夜里的萤火虫 ----
@@ -301,6 +310,10 @@ export function buildWorld(scene) {
       // 萤火虫只在夜里出来：lampLevel 由 daylight 给，白天是 0，正好当「天黑了没」用
       // ?fx=0 时传 0 让它整层收掉（否则 update 会把 visible 写回 true）
       fireflies.update(time, fxOff ? 0 : lampLevel);
+      // 浮尘与飞鸟：白天最明显，夜里收掉（夜里另有萤火虫）
+      const dayness = Math.max(0, Math.min(1, 1 - lampLevel * 1.25));
+      motes.update(time, dayness);
+      birds.update(time, dayness);
 
       // 喷泉：小水柱往上冒再落回池里
       for (const j of jets) {

@@ -2,7 +2,7 @@
   "name": "sutadyu",
   "short": "sutadyu",
   "description": "吉卜力式绘本探针主题：每台服务器一只小鸡，整座小镇按水彩绘本质感重做——圆润的树冠与屋顶、暖阳与冷影、纸纹与柔边；Tab 打开探针列表，点卡片看九格信息与折线图。",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "author": "akanotanin",
   "url": "https://github.com/akanotanin/monitor-theme-sutadyu",
   "config": [

@@ -298,11 +298,16 @@ void main() {
        · 低频横条纹（~1/90×1/26 屏）——排笔刷过的方向感。
      全部只压/提亮度（乘法），不动色相；强度给到能看见但不脏。 */
   if (uGrain > 0.0) {
-    vec2 pix = floor(vUv * uRes);
-    float fine = hash(pix) - 0.5;
-    float blot = vnoise(pix / 26.0) - 0.5;
-    float brush = vnoise(vec2(pix.x / 120.0, pix.y / 11.0)) - 0.5;
-    float canvas = fine * 0.34 + blot * 0.42 + brush * 0.24;
+    /* ★纸纹锚在世界空间，不再按屏幕像素取。
+       按屏幕取的时候，镜头一动，这层颗粒纹丝不动地贴在眼睛上——
+       走动起来就是隔着一层脏玻璃（2.2.0 被点名的"纱"正是它被调重之后的样子）。
+       锚到世界之后，颗粒跟着地面和墙面走：静止时仍是纸感，动起来不会飘在眼前。
+       频率取 ~2.5 像素一格，比一像素粗一点，移动时不会闪。 */
+    vec3 wp = worldAt(vUv, z);
+    vec2 pix = vec2(wp.x + wp.z, wp.y * 1.35) * 17.0;
+    float fine = hash(floor(pix)) - 0.5;
+    float blot = vnoise(pix * 0.09) - 0.5;
+    float canvas = fine * 0.56 + blot * 0.44;
     color *= 1.0 + canvas * uGrain;
   }
 
