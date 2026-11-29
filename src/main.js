@@ -4,7 +4,7 @@ import { buildWorld } from './world.js';
 import { Player } from './player.js';
 import { InteractionManager } from './interact.js';
 import { ui } from './ui.js';
-import { clamp, smoothstep } from './util.js';
+import { clamp, smoothstep, MeshBatch } from './util.js';
 import { debugColliderCount, isWalkable, groundHeight } from './collision.js';
 import { isInRiver, LAYOUT, MAP, RIVER, FOUNTAIN, HOUSES } from './config.js';
 import { ServerFeed, STATUS } from './hub.js';
