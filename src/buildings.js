@@ -662,38 +662,53 @@ export function buildHouse(batch, glass, cfg) {
  * ------------------------------------------------------------------ */
 
 export function buildFountain(batch, waterBatch, x, z, ripples) {
-  batch.addBox(x, 0.07, z, 3.55, 0.14, 3.55, 0xa49482);
-  batch.addBox(x, 0.19, z, 3.18, 0.3, 3.18, 0xb0a28a);
-  batch.addBox(x, 0.39, z, 2.8, 0.28, 2.8, 0xd3c5a9);
-  waterBatch.addBox(x, 0.54, z, 2.34, 0.12, 2.34, 0x3e9fa8);
-  for (const s of [-1, 1]) {
-    batch.addBox(x + s * 1.34, 0.65, z, 0.3, 0.58, 2.85, 0xc2b59a);
-    batch.addBox(x, 0.65, z + s * 1.34, 2.85, 0.58, 0.3, 0xc2b59a);
-    for (const t of [-1, 1]) {
-      batch.addBox(x + s * 1.34, 1.02, z + t * 1.34, 0.38, 0.82, 0.38, 0xd9cdb4);
-      batch.addBox(x + s * 1.34, 1.48, z + t * 1.34, 0.48, 0.14, 0.48, 0xefe1c2);
-    }
+  /* 喷泉：八角（12 边）的三级台阶 + 一个圆池 + 中央柱上的浅盘。
+     ★为什么把方池换成圆池：广场四周的房子、路灯、长椅已经是圆的了，
+       只有正中这个方块池子还是 1.x 的体素做法，俯视下去像一块铺错地方的砖。
+       圆形在这个 45° 正交视角下也更好读——不会有半截被自己挡住的直角。
+     ★水仍写进 waterBatch（和窗灯同一批）：夜里它会自己亮，这是主题的老规矩。 */
+  batch.addCylinder(x, 0.02, z, 2.04, 2.0, 0.14, 0xa99c86, { sides: 12 });
+  batch.addCylinder(x, 0.16, z, 1.88, 1.84, 0.22, 0xb4a68c, { sides: 12 });
+  // 池壁 + 一圈稍宽的沿口，压出"水在下面一点"的层次
+  batch.addCylinder(x, 0.38, z, 1.72, 1.68, 0.34, 0xcfc2a6, { sides: 12 });
+  waterBatch.addCylinder(x, 0.75, z, 1.60, 1.60, 0.05, 0x3e9fa8, { sides: 12 });
+  waterBatch.addCylinder(x, 0.79, z, 1.05, 1.02, 0.03, 0x54b0ad, { sides: 12 });
+  /* 池沿：12 块石头围一圈。
+     ★为什么不用"环形柱"：addCylinder 是实心的，顶盖会把水面盖掉——
+       第一版就是这么把水藏起来的。用小石块围边既保住了水面，又有一圈手工感。 */
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.26;
+    batch.addBox(x + Math.cos(a) * 1.80, 0.86, z + Math.sin(a) * 1.80,
+      0.28, 0.12, 0.24, i % 2 ? 0xdccfb0 : 0xd2c4a6, a);
   }
-  batch.addBox(x, 0.96, z, 0.72, 1.3, 0.72, 0xa99a80);
-  batch.addBox(x, 1.61, z, 1.32, 0.25, 1.32, 0xd1c3a5);
-  waterBatch.addBox(x, 1.77, z, 1, 0.09, 1, 0x63b9b4);
-  batch.addBox(x, 2.14, z, 0.34, 0.76, 0.34, 0xb6a88d);
-  batch.addBox(x, 2.56, z, 0.62, 0.22, 0.62, 0xd8c9a8);
-  batch.addBox(x, 2.79, z, 0.2, 0.36, 0.2, 0xd7b562);
-  batch.addBox(x, 3.01, z + 0.08, 0.42, 0.2, 0.38, 0xe5c977);
-  batch.addBox(x + 0.23, 3.02, z + 0.17, 0.18, 0.12, 0.24, 0xf1d98c);
-  // 池边的石砖
-  for (let i = -2; i <= 2; i++) {
-    for (const s of [-1, 1]) {
-      batch.addBox(x + i * 0.83, 0.125, z + s * 2.02, 0.56, 0.05, 0.22, 0xa68a72);
-      batch.addBox(x + s * 2.02, 0.125, z + i * 0.83, 0.22, 0.05, 0.56, 0xa68a72);
-    }
+
+  // 中央柱：柱脚用压扁的球，接缝不露直角
+  batch.addCylinder(x, 0.72, z, 0.34, 0.26, 0.95, 0xb0a084, { sides: 10 });
+  batch.addEllipsoid(x, 0.78, z, 0.52, 0.14, 0.52, 0xb9a98c, { seg: 12, rings: 6 });
+
+  // 上盘：一条浅碟，外沿微微翻起
+  batch.addCylinder(x, 1.60, z, 0.88, 0.80, 0.13, 0xd3c6a8, { sides: 12 });
+  batch.addEllipsoid(x, 1.73, z, 0.82, 0.11, 0.82, 0xddd0b2, { seg: 12, rings: 6 });
+  waterBatch.addCylinder(x, 1.80, z, 0.62, 0.62, 0.05, 0x63b9b4, { sides: 12 });
+
+  // 顶饰：金球 + 一小截尖顶
+  batch.addEllipsoid(x, 1.96, z, 0.17, 0.15, 0.17, 0xd7b562, { seg: 10, rings: 7 });
+  batch.addEllipsoid(x, 2.16, z, 0.085, 0.15, 0.085, 0xe5c977, { seg: 8, rings: 6 });
+
+  // 池外一圈石板：贴着台阶散开，免得喷泉像"摆"在草地上
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.31;
+    const d = 2.34 + (i % 2) * 0.12;
+    batch.addCylinder(x + Math.cos(a) * d, 0.03, z + Math.sin(a) * d,
+      0.34, 0.32, 0.07, i % 2 ? 0xc4b299 : 0xd0bfa4, { sides: 8 });
   }
+
   addRectCollider(x, z, 3.5, 3.5);
-  // 环形小水柱
+
+  // 环形小水柱（水花由 world.js 的 fountainJets 逐帧驱动）
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
-    ripples.push({ x: x + Math.cos(a) * 0.63, z: z + Math.sin(a) * 0.63, angle: a, phase: i / 12 });
+    ripples.push({ x: x + Math.cos(a) * 0.62, z: z + Math.sin(a) * 0.62, angle: a, phase: i / 12 });
   }
 }
 
