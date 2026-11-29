@@ -124,6 +124,36 @@ export function buildNature(voxelMaterial, keepouts = []) {
     placed++;
   }
 
+  /* ---- 外圈防护林 ----
+     ★地图是有边的：镜头拉到标准档时，四边会看到草地直接切断成天空色，
+       像一块浮在纸上的方蛋糕。沿边界外侧种一圈树，把切口挡住，
+       画面读起来就是「被林子围住的一片小镇」——吉卜力正片里最常见的取景。
+       这些树在可行走范围之外，不加碰撞体。 */
+  {
+    const ring = [];   // [x, z, scale]
+    const stepX = 1.55;
+    const stepZ = 1.45;
+    for (let x = -MAP.x2 - 2.4; x <= MAP.x2 + 2.4; x += stepX) {
+      ring.push([x + (rng() - 0.5) * 0.8, -MAP.z2 - 2.2 - rng() * 1.6, 1.15 + rng() * 0.45]);
+      ring.push([x + (rng() - 0.5) * 0.8, MAP.z2 + 2.2 + rng() * 1.6, 1.15 + rng() * 0.45]);
+    }
+    for (let z = -MAP.z2 - 1.2; z <= MAP.z2 + 1.2; z += stepZ) {
+      ring.push([-MAP.x2 - 2.4 - rng() * 1.6, z + (rng() - 0.5) * 0.8, 1.12 + rng() * 0.4]);
+      ring.push([MAP.x2 + 2.4 + rng() * 1.6, z + (rng() - 0.5) * 0.8, 1.12 + rng() * 0.4]);
+    }
+    /* 两排：外侧一排更高更密，内侧一排矮一点，剪影才有厚度 */
+    for (const [x, z, sc] of ring) {
+      const g = addTree(trunkBatch, group, x, z, sc, rng, false);
+      swayers.push({ group: g, phase: rng() * 6.28, amount: 0.01 + rng() * 0.01 });
+      if (rng() < 0.55) {
+        const dx = Math.sign(x) * (0.9 + rng() * 1.2);
+        const dz = Math.sign(z) * (0.9 + rng() * 1.2);
+        const g2 = addTree(trunkBatch, group, x + dx, z + dz, sc * (0.72 + rng() * 0.25), rng, false);
+        swayers.push({ group: g2, phase: rng() * 6.28, amount: 0.008 + rng() * 0.008 });
+      }
+    }
+  }
+
   // ---- 灌木 ----
   const bushPalette = [0x4f7a52, 0x668c56, 0x4b7660, 0x72935b];
   BUSHES.forEach(([x, z], i) => {
@@ -141,28 +171,41 @@ export function buildNature(voxelMaterial, keepouts = []) {
 
   // ---- 野花与草丛 ----
   const flowerPalette = C.flowers;
-  const wantFlowers = Math.round(280 * LAYOUT * LAYOUT);
-  for (let i = 0; i < wantFlowers; i++) {
-    const x = P(-20.5) + rng() * P(41);
-    const z = P(-17.5) + rng() * P(35);
-    if ((x > P(6.5) && x < P(11.5)) || blocked(x, z, 0.4)) continue;
-    if (i % 3 === 0) {
-      const color = flowerPalette[Math.floor(rng() * flowerPalette.length)];
-      const s = 0.65 + rng() * 0.55;
-      decorBatch.addCylinder(x, 0.02, z, 0.022, 0.018, 0.3 * s, 0x547c4c, { sides: 5 });
-      /* 花瓣：五片压扁的小球围一圈，比四个方块更像花 */
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * Math.PI * 2 + s;
-        decorBatch.addEllipsoid(x + Math.cos(a) * 0.085 * s, 0.33 * s, z + Math.sin(a) * 0.085 * s,
-          0.062 * s, 0.036 * s, 0.062 * s, color, { seg: 6, rings: 4 });
+  /* ★野花从"均匀撒点"改成"一簇一簇"：吉卜力的草坡上花是成片开的，
+     均匀随机会撒成一张胡椒面。这里先挑 40 来个花心，每个花心周围再散 6~14 朵。 */
+  const clusters = Math.round(38 * LAYOUT * LAYOUT);
+  for (let c = 0; c < clusters; c++) {
+    const cx = P(-20.5) + rng() * P(41);
+    const cz = P(-17.5) + rng() * P(35);
+    if ((cx > P(6.5) && cx < P(11.5)) || blocked(cx, cz, 0.4)) continue;
+    const color = flowerPalette[Math.floor(rng() * flowerPalette.length)];
+    const count = 6 + Math.floor(rng() * 9);
+    const spread = 0.7 + rng() * 1.4;
+    for (let k = 0; k < count; k++) {
+      const a = rng() * Math.PI * 2;
+      const d = Math.sqrt(rng()) * spread;
+      const x = cx + Math.cos(a) * d;
+      const z = cz + Math.sin(a) * d;
+      if (blocked(x, z, 0.35)) continue;
+      const s = 0.55 + rng() * 0.6;
+      decorBatch.addCylinder(x, 0.02, z, 0.02, 0.016, 0.26 * s, 0x547c4c, { sides: 5 });
+      const col = rng() < 0.75 ? color : flowerPalette[Math.floor(rng() * flowerPalette.length)];
+      for (let q = 0; q < 4; q++) {
+        const pa = (q / 4) * Math.PI * 2 + s;
+        decorBatch.addEllipsoid(x + Math.cos(pa) * 0.07 * s, 0.29 * s, z + Math.sin(pa) * 0.07 * s,
+          0.055 * s, 0.03 * s, 0.055 * s, col, { seg: 6, rings: 4 });
       }
-      decorBatch.addEllipsoid(x, 0.335 * s, z, 0.038 * s, 0.03 * s, 0.038 * s, 0xf6e3b4, { seg: 6, rings: 4 });
-    } else {
+      decorBatch.addEllipsoid(x, 0.295 * s, z, 0.032 * s, 0.026 * s, 0.032 * s, 0xf6e3b4, { seg: 6, rings: 4 });
+    }
+    // 花心周围配几丛草，免得花"浮"在草地上
+    for (let k = 0; k < 3; k++) {
+      const a = rng() * Math.PI * 2;
+      const d = spread * (0.5 + rng() * 0.6);
+      const x = cx + Math.cos(a) * d;
+      const z = cz + Math.sin(a) * d;
+      if (blocked(x, z, 0.35)) continue;
       const g = C.grass[Math.floor(rng() * 3)];
-      // 草叶：细长的圆锥，两三根一组
-      decorBatch.addCylinder(x, 0.02, z, 0.028, 0.006, 0.34 + rng() * 0.22, g, { sides: 4 });
-      decorBatch.addCylinder(x + 0.11, 0.02, z + 0.06, 0.024, 0.005, 0.22 + rng() * 0.16, g, { sides: 4 });
-      decorBatch.addCylinder(x - 0.08, 0.02, z - 0.07, 0.022, 0.004, 0.18 + rng() * 0.14, g, { sides: 4 });
+      decorBatch.addCylinder(x, 0.02, z, 0.026, 0.005, 0.3 + rng() * 0.2, g, { sides: 4 });
     }
   }
 

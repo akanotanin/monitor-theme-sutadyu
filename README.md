@@ -1,71 +1,94 @@
-# sutadyu · 星露谷式小镇探针主题
+<div align="center">
 
-**2.0.0 起整体换成「吉卜力式水彩绘本」的画风**：屋顶是一条微微下弯的弧、树冠是几团揉皱的球、
-光是暖阳加冷影、整张图盖着一层纸纹；界面也跟着换成纸面——衬线标题、圆角纸卡、软阴影。
-小镇的玩法没变：每台服务器一只小鸡，在线时在街上溜达，掉线就蹲着不动、那户人家熄灯。
-Tab 打开探针列表，点卡片看九格信息与折线图。
+# sutadyu
 
-![预览](preview.png)
+**把探针面板变成一座可以散步的绘本小镇——每台服务器一只小鸡。**
 
-> 从 1.x 升上来只需要在面板里「从 GitHub 更新」：主题名还是 `sutadyu`，装完直接替换。
-> 存档（本地记事/好感/收集包）都在浏览器的 localStorage 里，不随主题包变化。
+[![release](https://img.shields.io/github/v/release/akanotanin/monitor-theme-sutadyu?color=c8824e&label=release)](https://github.com/akanotanin/monitor-theme-sutadyu/releases)
+[![license](https://img.shields.io/github/license/akanotanin/monitor-theme-sutadyu?color=7f9a5e)](LICENSE)
 
-## 2.0.0 改了什么
+<img src="preview.png" alt="绘本小镇" width="100%">
 
-**画**（`src/paint.js`，新增）
+</div>
 
-- 三段管线：颜色 → 法线 → 合成。颜色渲进 HalfFloat 离屏缓冲，在线性空间里调色后再编码 sRGB。
-- 材质从 `MeshStandardMaterial` 换成 Lambert 系（`paintMaterial`），并在顶点着色器里
-  叠一层世界空间噪声当**笔触**、按高度压一道**接触阴影**——平涂面不再是"塑料"。
-- 合成里做四件事：暗部往纸白抬、暗部偏蓝亮部偏暖、软轮廓（不是墨线，是物体交界处
-  一道很浅的暗边）、纸纹颗粒。暗角和远处雾霭跟着天色走。
-- 卡片层（layer 3）在合成之后直接画到画布：UI 不参与调色，也不吃纸纹。
+## 这是什么
 
-**形**（`src/util.js` 的 `MeshBatch`）
+一个给 [Monitor](https://github.com/akanotanin) 探针面板用的网页主题。它把节点数据做成一座
+正交俯视的小镇：每台服务器是一只小鸡，在线就在街上溜达，掉线就蹲着不动、那户人家熄灯。
+点小鸡或卡片能看 CPU / 内存 / 磁盘，按 `Tab` 是完整的探针列表与走势图。
 
-- 新增 `addEllipsoid` / `addCylinder` / `addCapsule` / `addSurface` / `addGeometry`：
-  圆台树干、球团树冠、拱窗、曲面屋顶都从这几个原语来，仍然并入同一份顶点缓冲，
-  draw call 不变。
-- `buildGeometry()` 统一给退化面兜底法线：叉积为 0 的三角形会算出 NaN，
-  Lambert 拿到 NaN 会整片画成纯黑（屋顶檐口那圈黑边就是这么来的）。
+从 2.x 起整体换成**吉卜力式水彩绘本**的画风：屋顶是一条微微下弯的弧，树冠是几团揉皱的球，
+暖阳配冷影，整张图盖着一层纸纹；界面也换成纸面——衬线标题、圆角纸卡、软阴影。
 
-**房子**（`src/buildings.js`）
-屋顶改成 `addSkin()` 画的一条弧面（中段下凹、檐口上翘、四角抬一点），
-檐下翻一层深色、椽子露头、屋脊压圆木；墙加石脚、拱窗、花箱、锥形烟囱；
-栅栏、长椅、路灯、木桶、告示牌都换成圆木/圆柱。
+<table>
+<tr>
+<td width="50%"><img src="docs/day.jpg" alt="白天"></td>
+<td width="50%"><img src="docs/dusk.jpg" alt="黄昏"></td>
+</tr>
+<tr>
+<td align="center"><sub>白天：云影缓慢掠过草地，野花成片开</sub></td>
+<td align="center"><sub>黄昏：暖光压得很低，窗灯一盏盏亮起来</sub></td>
+</tr>
+<tr>
+<td><img src="docs/night.jpg" alt="夜晚"></td>
+<td><img src="docs/mobile.jpg" alt="窄屏" width="46%"></td>
+</tr>
+<tr>
+<td align="center"><sub>夜晚：换成蓝紫的一套色，只剩灯是暖的</sub></td>
+<td align="center"><sub>窄屏：卡片收成「靠近才展开」</sub></td>
+</tr>
+</table>
 
-**地**（`src/terrain.js`）、**水**（`src/river.js`）、**人**（`src/character.js` 等）
-草地改成大开大合的色块，路沿带草，水岸有圆石和芦苇；村民和鸡换成圆头圆身。
+## 玩法
 
-**光**（`src/daylight.js`）
-正午太阳压到 46°（原来 68° 太顶光，房子像贴纸），暖阳 : 天光 ≈ 2.6 : 1；
-夜晚不是单纯压暗，而是换成蓝紫的一套颜色，只留窗灯与路灯是暖的。
+- **小镇就是仪表盘**：一台机器掉线，它那户熄灯、停烟；小鸡会蹲在原地。
+- **按 `Tab` 看列表**：点任意一行镜头就带到那台机器；点卡片看九格详情与折线图。
+- **可以走动**：`WASD` 逛镇子，走近按 `E` 进店、读碑、转留声机——店里卖的是"用小镇口吻说的监控数据"。
+- **昼夜跟着本地时间走**：也可以在设置里钉死白天 / 黄昏 / 夜晚。
 
 ## 操作
 
 | 操作 | 键 |
 | --- | --- |
-| 走动 / 小跑 | WASD 或方向键 / Shift |
-| 交互（进店、读碑、转台） | E |
-| 探针列表 / 跳转 | Tab |
-| 小地图 / 点击移动 | M |
-| 关闭面板 | E 或 Esc |
+| 走动 / 小跑 | `WASD` / 方向键 · `Shift` |
+| 交互（进店、读碑、转台） | `E` |
+| 探针列表 / 跳转 | `Tab` |
+| 小地图 / 点击移动 | `M` |
+| 关闭面板 | `E` 或 `Esc` |
 
-主题设置里可以调：镜头远近、小鸡名牌档位、昼夜（auto/day/dusk/night）、
-村民开关、影子开关、画质。
+## 设置
+
+| 项 | 说明 |
+| --- | --- |
+| 镜头远近 | 近景看得清小鸡，远景看全小镇 |
+| 小鸡名牌 | 常驻 / 靠近才展开 / 只显示状态点 / 智能 |
+| 昼夜 | 跟随本地时间，或钉死白天、黄昏、夜晚 |
+| 村民、影子、画质 | 关掉可以更省 GPU；帧率长期偏低会自动降档 |
+
+## 安装与更新
+
+面板里「从 GitHub 更新」即可。也可以下载 Release 里的 `theme.tar.gz` 手动安装：
+
+```bash
+curl -L -o theme.tar.gz https://github.com/akanotanin/monitor-theme-sutadyu/releases/latest/download/theme.tar.gz
+```
+
+主题名仍是 `sutadyu`，装完直接替换旧版本；本地存档（记事 / 好感 / 收集包）在浏览器里，不受影响。
 
 ## 开发
 
 ```bash
-node tools/build.mjs                 # src/ → dist/，按 theme.json 注入 ?v=
-node tools/preview-mock.mjs --port 5361   # 本地假数据预览（6 台中性机器）
-bash tools/pack.sh                   # 出 theme.tar.gz + sha256
+node tools/build.mjs                      # src/ → dist/，按 theme.json 注入 ?v=
+node tools/preview-mock.mjs --port 5361   # 本地假数据预览（6 台中性机器，无真实主机名）
+bash tools/pack.sh                        # 出 theme.tar.gz + sha256（可复现）
 ```
 
-调试参数：`?paint=0` 关掉整条管线看原样、`?edge=0` 去掉软轮廓、
-`?ss=0.85` 内部低分辨率渲染（更柔）、`?grade=sat=1.3,contrast=0.26` 直接改调色数值。
+源码是手写的 ES 模块，没有打包器：`src/` 直接被浏览器加载，`tools/build.mjs` 只复制并注入版本号。
+渲染管线在 `src/paint.js`（颜色 → 法线 → 合成三段），几何原语在 `src/util.js` 的 `MeshBatch`。
+
+调试参数：`?paint=0` 关掉整条管线看原样 · `?edge=0` 去掉软轮廓 · `?ss=0.85` 更柔 ·
+`?grade=sat=1.3,contrast=0.26` 直接改调色数值。
 
 ## 许可
 
-MIT。小镇布局、探针数据层、交互与存档逻辑沿用 1.x；画风、几何原语与渲染管线是 2.0 新增。
-第三方说明见 `THIRD-PARTY-NOTICES.md`。
+MIT。第三方说明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

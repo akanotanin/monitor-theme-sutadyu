@@ -142,6 +142,7 @@ precision highp float;
 
 uniform sampler2D tColor;
 uniform sampler2D tDepth;
+uniform sampler2D tNormal;
 
 uniform vec2  uRes;
 uniform float uNear;
@@ -164,6 +165,16 @@ uniform float uExposure;
 uniform vec2  uFogRange;
 uniform vec3  uSky;
 uniform float uSkyMix;
+
+// 云影/树隙光斑：世界空间里缓慢漂移的一层软噪声
+uniform vec3  uCamPos;
+uniform vec3  uCamRight;
+uniform vec3  uCamUp;
+uniform vec3  uCamFwd;
+uniform vec2  uViewSize;
+uniform float uDapple;
+uniform float uDappleScale;
+uniform vec2  uDappleDrift;
 
 varying vec2 vUv;
 
@@ -189,6 +200,28 @@ float linZ(vec2 uv) {
   return uNear + texture2D(tDepth, uv).x * (uFar - uNear);
 }
 
+/** 正交相机下的世界坐标重建：屏幕 uv + 线性深度 → 世界空间 */
+vec3 worldAt(vec2 uv, float z) {
+  vec2 ndc = uv * 2.0 - 1.0;
+  return uCamPos + uCamRight * (ndc.x * uViewSize.x * 0.5)
+                + uCamUp * (ndc.y * uViewSize.y * 0.5)
+                + uCamFwd * z;
+}
+
+/**
+ * 云影：两层噪声叠出来的缓慢明暗。
+ * ★为什么只压「朝上的面」：云影落在屋顶和草地上，落在墙上是错的——
+ *   墙面的法线在 xz 平面里，用 normal.y 做遮罩刚好把墙排除掉。
+ */
+float dappleAt(vec3 wp, float ny) {
+  if (uDapple <= 0.0001) return 1.0;
+  vec2 q = wp.xz * uDappleScale + uDappleDrift;
+  float n = vnoise(q) * 0.62 + vnoise(q * 2.3) * 0.38;
+  float mask = smoothstep(0.52, 0.78, n);
+  float up = smoothstep(0.25, 0.7, ny);
+  return 1.0 - uDapple * mask * up;
+}
+
 vec3 linearToSRGB(vec3 c) {
   c = clamp(c, 0.0, 1.0);
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
@@ -198,6 +231,12 @@ void main() {
   vec3 color = texture2D(tColor, vUv).rgb;
   float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
   float z = linZ(vUv);
+
+  /* 云影（树隙光斑）：先乘进颜色，后面的调色会把它一起带暖 */
+  if (uDapple > 0.0001 && z < uFar - 0.5) {
+    vec3 nrm = texture2D(tNormal, vUv).xyz * 2.0 - 1.0;
+    color *= dappleAt(worldAt(vUv, z), nrm.y);
+  }
 
   /* ---------------- ① 柔和轮廓 ----------------
      采样半径给得比线宽得多（3~4 px），差值过 smoothstep 之后得到一条
@@ -347,7 +386,7 @@ export class PaintPipeline {
       uSunTint: { value: unitLuma(PAINT.sunTint) },
       uPaper: { value: new THREE.Color(PAINT.paper) },
       uPaperMix: { value: 0.05 },
-      uSat: { value: 1.30 },
+      uSat: { value: 1.34 },
       uContrast: { value: 0.26 },
       uWarm: { value: 0.10 },
       uVignette: { value: 0.16 },
@@ -355,6 +394,15 @@ export class PaintPipeline {
       uTime: { value: 0 },
       uExposure: { value: 1.05 },
       uFogRange: { value: new THREE.Vector2(55, 110) },
+      tNormal: { value: this.rtNormal.texture },
+      uCamPos: { value: new THREE.Vector3() },
+      uCamRight: { value: new THREE.Vector3(1, 0, 0) },
+      uCamUp: { value: new THREE.Vector3(0, 1, 0) },
+      uCamFwd: { value: new THREE.Vector3(0, 0, -1) },
+      uViewSize: { value: new THREE.Vector2(32, 24) },
+      uDapple: { value: 0.20 },
+      uDappleScale: { value: 0.034 },
+      uDappleDrift: { value: new THREE.Vector2() },
       uSky: { value: new THREE.Color('#cfe0e8') },
       uSkyMix: { value: 0.04 },
     };
@@ -410,6 +458,18 @@ export class PaintPipeline {
 
   syncUniforms(camera, scene, dt, time) {
     const u = this.uniforms;
+    // 相机基向量：合成里要用它把屏幕坐标还原成世界坐标（云影必须贴在地上）
+    camera.updateMatrixWorld();
+    const e = camera.matrixWorld.elements;
+    u.uCamPos.value.set(e[12], e[13], e[14]);
+    u.uCamRight.value.set(e[0], e[1], e[2]).normalize();
+    u.uCamUp.value.set(e[4], e[5], e[6]).normalize();
+    u.uCamFwd.value.set(-e[8], -e[9], -e[10]).normalize();
+    u.uViewSize.value.set(
+      (camera.right - camera.left) || 32,
+      (camera.top - camera.bottom) || 24,
+    );
+    u.uDappleDrift.value.set(time * 0.045, time * 0.028);
     u.uNear.value = camera.near;
     u.uFar.value = camera.far;
     u.uTime.value = time;

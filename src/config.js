@@ -186,11 +186,11 @@ export const C = {
   dirtBase: 0x6f5a43,
   /* 绘本风的草地不是「薄荷绿」，是带黄的橄榄绿：日照处发金、背光处发蓝。
      明度压在一个窄带里——整片草地要像同一种颜料铺的，靠光而不是靠色块分层次。 */
-  grassWest: 0x86a355,
-  grassEast: 0x829e52,
+  grassWest: 0x87ab4e,
+  grassEast: 0x85a84b,
   rim: 0x7f9170,
   edge: [0x6f5541, 0x806047, 0x8c6a4b],
-  patch: [0x8ba060, 0x8fa564, 0x7f9451, 0x93a968, 0x84995a, 0x7a8f4f],
+  patch: [0x8da758, 0x92ac5d, 0x80994b, 0x96b063, 0x86a052, 0x7c9448],
   /* 土路：吉卜力的路是"被踩出来的沙土"，不是金黄色。
      原来 0xcfa977 在暖光下会发橙，压成灰沙色。 */
   dirtPath: 0xcdb489,
