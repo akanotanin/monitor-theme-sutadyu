@@ -186,16 +186,16 @@ export const C = {
   dirtBase: 0x6f5a43,
   /* 绘本风的草地不是「薄荷绿」，是带黄的橄榄绿：日照处发金、背光处发蓝。
      明度压在一个窄带里——整片草地要像同一种颜料铺的，靠光而不是靠色块分层次。 */
-  grassWest: 0x76a851,
-  grassEast: 0x74a54e,
+  grassWest: 0x87ab4e,
+  grassEast: 0x85a84b,
   rim: 0x7f9170,
   edge: [0x6f5541, 0x806047, 0x8c6a4b],
-  patch: [0x7aa555, 0x80aa5b, 0x6f9a4a, 0x86b061, 0x75a04f, 0x6a9446],
+  patch: [0x8da758, 0x92ac5d, 0x80994b, 0x96b063, 0x86a052, 0x7c9448],
   /* 土路：吉卜力的路是"被踩出来的沙土"，不是金黄色。
      原来 0xcfa977 在暖光下会发橙，压成灰沙色。 */
-  dirtPath: 0xc3b295,
+  dirtPath: 0xcdb489,
   /* 广场砖：四个色**互相靠得很近**。原来差 20 多个色阶，铺出来像棋盘格。 */
-  pathTiles: [0xcdbd9e, 0xd2c3a6, 0xc8b897, 0xd6c8ae],
+  pathTiles: [0xd6bd94, 0xd9c19a, 0xd2b88e, 0xdcc6a0],
   stoneBase: 0xb7a894,
   stoneTiles: [0xd8cdb8, 0xd2c6b0, 0xdcd2be, 0xcdc1ab],
   water: 0x4e93a8,
@@ -212,10 +212,10 @@ export const C = {
   /* 树冠：吉卜力的绿是「黄绿 → 橄榄 → 深蓝绿」的四级，
      受光面偏黄、阴影偏蓝，中间不要跳色。 */
   leaves: [
-    ['#39583a', '#527347', '#78984f', '#a8bd6b'],
-    ['#44603c', '#5c7a45', '#84a154', '#b0c274'],
-    ['#33514a', '#4a6d5a', '#6f9370', '#9dba8a'],
-    ['#5b6b3c', '#74854a', '#93a35a', '#bcc77e'],
+    ['#4b6b41', '#68854a', '#87a057', '#a3b96d'],
+    ['#57724a', '#718c52', '#8ea65e', '#aabf74'],
+    ['#44655c', '#5d8a6c', '#7ba379', '#96b98a'],
+    ['#77854a', '#8f9c55', '#a6b264', '#bcc57a'],
   ],
 };
 

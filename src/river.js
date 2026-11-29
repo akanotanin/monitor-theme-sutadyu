@@ -43,6 +43,17 @@ const WATER_FRAG = /* glsl */ `
   varying vec2 vUv;
   varying float vWave;
   varying vec3 vWorld;
+
+  float w_hash(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    return fract(p.x * p.y * 45.32);
+  }
+  float w_noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(w_hash(i), w_hash(i + vec2(1.0, 0.0)), f.x),
+               mix(w_hash(i + vec2(0.0, 1.0)), w_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
   void main() {
     float across = abs(vUv.x - 0.5) * 2.0;
     vec3 deep = vec3(0.10, 0.42, 0.46);
@@ -53,6 +64,24 @@ const WATER_FRAG = /* glsl */ `
     float sparkle = pow(flow, 16.0) * (0.14 + 0.16 * uFlow) * (1.0 - uNight * 0.85);
     vec3 col = mix(deep, shallow, 0.30 + across * 0.45 + vWave * 3.0);
     col += vec3(1.0, 0.99, 0.92) * sparkle;
+
+    /* ---- 倒影 ----
+       ★没有实时反射，就"画"一层：靠岸的水里拉出深绿色的树影，
+         河心留一条天色。竖条纹用沿水流方向的低频噪声，慢慢往下漂，
+         读起来像是岸上的树在水里被拉长了。 */
+    float along = vUv.y * 26.0 - uTime * 0.18 * uFlow;
+    float streak = w_noise(vec2(vUv.y * 9.0 - uTime * 0.06, across * 3.2));
+    float bankRef = smoothstep(0.42, 1.0, across);
+    vec3 treeRef = mix(vec3(0.10, 0.26, 0.20), vec3(0.18, 0.36, 0.24), streak);
+    col = mix(col, treeRef, bankRef * 0.45 * (0.65 + 0.35 * sin(along * 3.1)) * (1.0 - uNight * 0.55));
+
+    // 河心那一条暖白的天光（比高光宽、比高光软）
+    float skyBand = 1.0 - smoothstep(0.0, 0.55, across);
+    float skyWobble = 0.75 + 0.25 * sin(uTime * 0.5 * uFlow + vUv.y * 12.0);
+    col += vec3(0.95, 0.93, 0.82) * skyBand * 0.09 * skyWobble * (1.0 - uNight * 0.9);
+
+    // 深处再压一点：河心比岸边沉
+    col *= 1.0 - (1.0 - across) * 0.10;
     float edge = 1.0 - smoothstep(0.0, 0.06, min(vUv.x, 1.0 - vUv.x));
     // 岸线那圈提亮是白天的"浅滩"，夜里同样要收
     col = mix(col, vec3(0.62, 0.80, 0.78), edge * 0.45 * (1.0 - uNight * 0.8));
@@ -87,6 +116,9 @@ const WATER_FRAG = /* glsl */ `
     // 桥缘那一线稍暗（接触感），很轻就行
     float rim = smoothstep(0.0, 0.10, underBridge) * (1.0 - smoothstep(0.18, 0.55, underBridge));
     col *= 1.0 - rim * 0.05;
+    /* 桥墩的浪花：桥两侧各一小条白边，位置跟桥的矩形绑定 */
+    float foam = rim * 0.5 * (0.55 + 0.45 * sin(vUv.y * 60.0 + uTime * 2.2)) * (1.0 - uNight * 0.8);
+    col += vec3(0.92, 0.96, 0.95) * foam * 0.5;
 
     /* ---- 夜色：水比草地更暗 ----
        ★ShaderMaterial 不接手场景光照，所以水得自己跟着昼夜走。
