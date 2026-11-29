@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { C } from './config.js';
-import { addRectCollider } from './collision.js';
+import { addRectCollider, addCircleCollider } from './collision.js';
 
 /* ------------------------------------------------------------------ *
  * 建筑与街具
@@ -166,7 +166,7 @@ function addCurvedRoof(batch, cfg) {
     x, z, width, depth, eaveY, ridgeY,
     overhangX = 0.72, overhangZ = 0.62,
     roofC, roofAltC, trimC = TIMBER,
-    nu = 14, nv = 6, rows = 7, thick = 0.16,
+    nu = 40, nv = 12, rows = 7, thick = 0.16,
   } = cfg;
   const halfW = width / 2 + overhangX;
   const z1 = z - depth / 2 - overhangZ;
@@ -187,11 +187,20 @@ function addCurvedRoof(batch, cfg) {
   const xAt = (s, t) => x + s * halfW * t;
 
   // 瓦垄：顺着坡向排，行间错缝；檐口压暗、屋脊受光，让弧面读出来
+  /* 瓦片：按"列/行"取整，每一格一个色 —— 顶点色虽然会被插值，
+     但把格子切得够细（沿脊 26 列、顺坡 11 行），远看就是一片有颗粒的瓦面。
+     ★关键是"行"的深浅：檐口那几行要暗下去，屋脊那几行提亮，
+       屋面才会像一条弧，而不是一块布。 */
   const tileCol = (u, t) => {
-    const row = Math.floor(t * rows + (Math.floor(u * 9) % 2) * 0.5);
-    const base = row % 2 ? roofAltC : roofC;
-    const f = hash01(u * 9, row * 3);
-    return shadeHex(mixHex(base, roofAltC, f * 0.35), 0.8 + 0.22 * (1 - t));
+    const col = Math.floor(u * 40);
+    const row = Math.floor(t * rows);
+    const stagger = (col % 2) * 0.5;                 // 错缝
+    const cellRow = Math.floor(t * rows + stagger);
+    const base = cellRow % 2 ? roofAltC : roofC;
+    const f = hash01(col * 7.13 + 0.37, cellRow * 3.71);
+    const wear = f > 0.93 ? 0.86 : 1.0;              // 偶尔一片旧瓦
+    return shadeHex(mixHex(base, roofAltC, f * 0.55),
+      (0.86 + 0.18 * (1 - t) + (f - 0.5) * 0.13) * wear);
   };
 
   for (const s of [-1, 1]) {
@@ -654,6 +663,7 @@ export function buildHouse(batch, glass, cfg) {
  * ------------------------------------------------------------------ */
 
 /** 八角石栏 + 两重水碗 + 顶上一只铜鸭子 */
+
 /* ------------------------------------------------------------------ *
  * 喷泉
  * ★保留原版的叠层做法：这一版试过八角柱 + 两重碗，但在正交俯视下
@@ -774,6 +784,64 @@ export function buildSign(batch, x, z) {
   panel.position.set(x, 1.69, z + 0.2);
   panel.scale.set(1, 1, 1);
   return panel;
+}
+
+
+/* ------------------------------------------------------------------ *
+ * 生活杂物
+ *
+ * ★为什么单独做这一组：房子和街具都"对"了，但广场还是像刚建成、没人住。
+ *   吉卜力的村子是靠这些小东西撑起来的：门口的坛子、墙根的柴垛、随手靠着的扫帚。
+ *   全是低面数的圆柱/椭圆，几十个加起来也就几千个顶点。
+ * ------------------------------------------------------------------ */
+
+/** 一小堆杂物：坛子 / 柴垛 / 木箱 / 麻袋 / 靠墙的扫帚，按 seed 决定摆哪几样 */
+export function buildDoorClutter(batch, x, z, seed = 1, face = 1) {
+  const r = (n) => hash01(seed * 13.7 + n * 7.1, seed * 5.3 + n * 3.9);
+  const fx = x;
+  const fz = z + face * (0.55 + r(1) * 0.28);
+
+  // 坛子：收口圆台 + 一圈草绳
+  batch.addCylinder(fx - 0.62, 0.02, fz, 0.17, 0.13, 0.34, 0xb07a52, { sides: 9 });
+  batch.addCylinder(fx - 0.62, 0.30, fz, 0.13, 0.16, 0.10, 0xc08a5e, { sides: 9 });
+  batch.addCylinder(fx - 0.62, 0.16, fz, 0.19, 0.19, 0.04, 0x8a6a44, { sides: 9 });
+  // 坛口插的绿枝
+  batch.addEllipsoid(fx - 0.62, 0.46, fz, 0.19, 0.16, 0.18, 0x6f9448, { seg: 8, rings: 5, lump: 0.35, seed: seed + 2 });
+
+  // 柴垛：几根横放的小圆木
+  const wood = [0x8a6240, 0x7b573a, 0x96704a];
+  for (let i = 0; i < 4; i++) {
+    const w = 0.34 + r(i + 3) * 0.12;
+    batch.addCapsule(fx + 0.52, 0.10 + (i % 2) * 0.16, fz + (i - 1.5) * 0.13, 0.075, w,
+      wood[i % 3], { axis: 'x', seg: 7 });
+  }
+
+  // 木箱：两只叠着，略微错开
+  const cx = fx + 0.02;
+  batch.addBox(cx, 0.16, fz - 0.42, 0.36, 0.30, 0.34, 0xa87c4f, 0.06);
+  batch.addBox(cx + 0.05, 0.44, fz - 0.40, 0.28, 0.24, 0.27, 0xb98a58, -0.12);
+
+  // 麻袋：压扁的球，口上用绳扎一道
+  batch.addEllipsoid(fx - 0.14, 0.20, fz + 0.40, 0.19, 0.21, 0.17, 0xd2bb8e, { seg: 9, rings: 6, lump: 0.22, seed: seed + 5 });
+  batch.addCylinder(fx - 0.14, 0.38, fz + 0.40, 0.07, 0.05, 0.07, 0x9a7b52, { sides: 6 });
+
+  // 靠墙的扫帚：斜着的一根杆 + 一撮草
+  if (r(9) > 0.35) {
+    batch.addCylinder(fx + 0.30, 0.02, fz + 0.30, 0.022, 0.022, 1.15, 0x9a7248, { sides: 5 });
+    batch.addEllipsoid(fx + 0.24, 0.10, fz + 0.28, 0.10, 0.12, 0.10, 0xc9a86a, { seg: 7, rings: 5, lump: 0.3, seed: seed + 8 });
+  }
+}
+
+/** 一只猫：身子一个蛋、头一个小球、尾巴一根细圆柱，蹲着 */
+export function buildCat(batch, x, z, rot = 0, hex = 0xc98f5e) {
+  const dx = Math.cos(rot), dz = Math.sin(rot);
+  batch.addEllipsoid(x, 0.105, z, 0.17, 0.10, 0.13, hex, { seg: 10, rings: 7, lump: 0.12, seed: 31 });
+  batch.addEllipsoid(x + dx * 0.16, 0.155, z + dz * 0.16, 0.085, 0.08, 0.085, hex, { seg: 10, rings: 7 });
+  // 耳朵
+  batch.addEllipsoid(x + dx * 0.16 - dz * 0.05, 0.215, z + dz * 0.16 + dx * 0.05, 0.028, 0.038, 0.028, hex, { seg: 6, rings: 4 });
+  batch.addEllipsoid(x + dx * 0.16 + dz * 0.05, 0.215, z + dz * 0.16 - dx * 0.05, 0.028, 0.038, 0.028, hex, { seg: 6, rings: 4 });
+  // 尾巴：贴地卷过去
+  batch.addCapsule(x - dx * 0.16, 0.075, z - dz * 0.16 + 0.10, 0.028, 0.22, hex, { axis: 'z', seg: 6 });
 }
 
 /* ------------------------------------------------------------------ *

@@ -34,6 +34,14 @@ function fbm(x, z, seed) {
     + vnoise(x * 4.3 - 5.3, z * 4.3 + 2.9, seed + 2) * 0.12;
 }
 
+/** 只改明度不改色相（乘法压暗/提亮），用来做"大片受光/背光" */
+function scaleHex(c, k) {
+  const r = clamp(Math.round(((c >> 16) & 255) * k), 0, 255);
+  const g = clamp(Math.round(((c >> 8) & 255) * k), 0, 255);
+  const b = clamp(Math.round((c & 255) * k), 0, 255);
+  return (r << 16) | (g << 8) | b;
+}
+
 /** sRGB 空间混色：色板是按眼睛挑的，混在 sRGB 里最接近「调颜料」 */
 function mixHex(a, b, t) {
   const k = clamp(t, 0, 1);
@@ -103,14 +111,14 @@ function addBlade(batch, x, y, z, height, width, lean, hexBase, hexTip) {
 
 /* ------------------------------ 色板 ------------------------------ */
 
-const GRASS_COOL = 0x7a9160;
-const GRASS_MID = 0x8ba268;
-const GRASS_WARM = 0xa6b777;
-const GRASS_DRY = 0xb7c083;
-const GRASS_SHADE = 0x6e865a;
+const GRASS_COOL = 0x6d8656;
+const GRASS_MID = 0x7e975e;
+const GRASS_WARM = 0x9db268;
+const GRASS_DRY = 0xc3ca8c;
+const GRASS_SHADE = 0x556f47;
 const MOSS = 0x7d935c;
-const DIRT_WARM = 0xd2b084;
-const DIRT_PALE = 0xdcc294;
+const DIRT_WARM = 0xc7a87e;
+const DIRT_PALE = 0xd2b98d;
 const DIRT_DARK = 0xb08a63;
 const STONE_COOL = 0xb6a893;
 const STONE_WARM = 0xdacdb6;
@@ -124,6 +132,10 @@ function grassHex(x, z) {
   let c = mixHex(GRASS_COOL, GRASS_WARM, smoothstep(0.24, 0.74, broad));
   c = mixHex(c, GRASS_MID, 0.40 * (1 - Math.abs(mid - 0.5) * 2));
   c = mixHex(c, GRASS_DRY, 0.24 * clamp((tint - 0.60) / 0.40, 0, 1));
+  /* ★大块受光/背光：没有这一层，整片草地都停在同一个明度上，
+     远看就是"一块绿"。吉卜力的原野永远有大面积的亮面和压在树下的暗面。 */
+  const broadLight = smoothstep(0.22, 0.80, fbm(x * 0.017 + 21.3, z * 0.017 - 9.7, 14));
+  c = scaleHex(c, 0.80 + broadLight * 0.34);
   return c;
 }
 
@@ -194,6 +206,7 @@ function fieldHex(x, z) {
   c = mixHex(c, 0x93a86a, n2 * 0.55);
   const band = Math.sin((z + fbm(x * 0.03 + 2.2, z * 0.03, 63) * 12) * 0.34);
   c = mixHex(c, 0x9aab6d, 0.15 * smoothstep(0.0, 0.9, band));
+  c = scaleHex(c, 0.82 + smoothstep(0.20, 0.82, fbm(x * 0.013 - 4.2, z * 0.013 + 6.8, 64)) * 0.32);
   return c;
 }
 

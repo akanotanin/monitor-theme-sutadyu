@@ -7,7 +7,7 @@ import { buildTerrain } from './terrain.js';
 import { buildRiver } from './river.js';
 import {
   buildHouse, buildFountain, buildSign, buildBench, buildLamp, buildCrate,
-  buildBarrel, buildFence, buildPlanter,
+  buildBarrel, buildFence, buildPlanter, buildDoorClutter, buildCat,
 } from './buildings.js';
 import { buildFarm } from './farm.js';
 import { buildSmoke, buildFireflies } from './fx.js';
@@ -120,6 +120,20 @@ export function buildWorld(scene) {
   for (const [x, z, size, rot] of CRATES) buildCrate(statics, x, z, size, rot || 0);
   for (const [x, z] of BARRELS) buildBarrel(statics, x, z);
   for (const f of FENCES) buildFence(statics, f.x1, f.z1, f.x2, f.z2, f.n);
+
+  /* ---- 门口的生活杂物 ----
+     ★房子和街具都摆好之后，广场还是像"刚建成、没人住"。吉卜力的村子靠这些
+       小东西撑起来：坛子、柴垛、木箱、麻袋、靠墙的扫帚。每户门口左右各一堆，
+       位置按房子自身的宽深算，LAYOUT 放大时不会跑偏。 */
+  for (const h of HOUSES) {
+    const front = h.z + h.depth / 2;
+    const seed = 7 + Math.round(Math.abs(h.x * 3.1 + h.z * 5.7));
+    buildDoorClutter(statics, h.x - h.width * 0.40, front, seed, 1);
+    buildDoorClutter(statics, h.x + h.width * 0.40, front, seed + 17, 1);
+  }
+  // 两只猫：一只蹲在喷泉边的石台上，一只躲在面包房墙根
+  buildCat(statics, FOUNTAIN.x + 2.15, FOUNTAIN.z - 0.55, 2.1);
+  buildCat(statics, HOUSES[0].x + 2.35, HOUSES[0].z + HOUSES[0].depth / 2 + 0.5, -0.7, 0x8d8f96);
 
   const staticMesh = statics.build(voxel);
   staticMesh.castShadow = true;

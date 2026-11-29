@@ -48,7 +48,7 @@ renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#dfe5d8');
 // 雾是「相机深度」的事，相机没放大 → 近端保持 48；远端随地图放大留一点余量（阴影范围另算）
-scene.fog = new THREE.Fog('#dfe5d8', 48, 100 + 10 * (LAYOUT - 1));
+scene.fog = new THREE.Fog('#dfe5d8', 62, 100 + 10 * (LAYOUT - 1));
 
 /* ★绘本/吉卜力式的光比：天光（冷）托底 + 一盏暖阳。
    和赛璐璐正好相反——这里要的是**柔和过渡**，所以环境光给得很足，
@@ -101,7 +101,7 @@ if (CEL_QUERY.has('ss')) paint.ss = clamp(Number(CEL_QUERY.get('ss')) || 1, 0.6,
 /* 调色参数用 URL 一次覆盖，方便对着截图试数值（不用每次改代码重打）：
    ?grade=sat=1.2,contrast=0.2,expo=1.05,paper=0.08,grain=0.08,edge=0.3,sky=0.1,warm=0.2 */
 if (CEL_QUERY.get('grade')) {
-  const map = { sat: 'uSat', contrast: 'uContrast', expo: 'uExposure', paper: 'uPaperMix', grain: 'uGrain', edge: 'uEdgeDark', sky: 'uSkyMix', warm: 'uWarm', vig: 'uVignette' };
+  const map = { sat: 'uSat', contrast: 'uContrast', expo: 'uExposure', paper: 'uPaperMix', grain: 'uGrain', edge: 'uEdgeDark', sky: 'uSkyMix', warm: 'uWarm', vig: 'uVignette', black: 'uBlack' };
   for (const part of CEL_QUERY.get('grade').split(',')) {
     const [k, v] = part.split('=');
     const key = map[k.trim()];

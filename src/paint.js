@@ -29,9 +29,9 @@ import * as THREE from 'three';
 
 export const PAINT = {
   /** 暗部染色：不是紫，是带灰的蓝绿——吉卜力片子里的阴影就是这个色相 */
-  shadowTint: '#c2cbd8',
+  shadowTint: '#b4c6ea',
   /** 亮部染色：暖到发奶油，但不能黄（黄了像夕阳贴图） */
-  sunTint: '#fff2da',
+  sunTint: '#fff0d2',
   /** 轮廓压暗用的颜色：深橄榄褐，绝不是黑色 */
   edgeTint: '#8f8a6a',
   /** 纸色：暗部往这里抬，模拟水彩纸的透白 */
@@ -106,8 +106,12 @@ float p_noise(vec3 x) {
   {
     // 笔触：低频定"块"，中频定"刷痕"。频率压得比第一版低一档——
     // 3.7 那档出来是「泥点」，不是笔触。
-    float n = p_noise(vPaintPos * 0.34) * 0.66 + p_noise(vPaintPos * 1.15) * 0.34;
-    diffuseColor.rgb *= 0.95 + n * 0.10;
+    float n = p_noise(vPaintPos * 0.34) * 0.62 + p_noise(vPaintPos * 1.15) * 0.30
+            + p_noise(vPaintPos * 3.1) * 0.08;
+    diffuseColor.rgb *= 0.94 + n * 0.115;
+    // 灰泥颗粒：高频、很轻，专治"墙体像塑料板"
+    float plaster = p_noise(vPaintPos * 7.5) - 0.5;
+    diffuseColor.rgb *= 1.0 + plaster * 0.055;
     // 极轻的色温抖动：受光面偏暖、背光面偏冷，像颜料没调匀
     diffuseColor.rgb *= mix(vec3(0.985, 1.0, 0.99), vec3(1.02, 1.0, 0.975), n);
   }` : ''}
@@ -116,7 +120,7 @@ float p_noise(vec3 x) {
     // 接触阴影：只压"立面"的根部（草地是水平的，压了会整片发脏）。
     // 3D 图里物体看起来"浮"在草地上，缺的就是这层根部的暗。
     float wall = 1.0 - smoothstep(0.45, 0.92, abs(vPaintN.y));
-    float root = mix(0.70, 1.0, smoothstep(0.02, 1.25, vPaintPos.y));
+    float root = mix(0.80, 1.0, smoothstep(0.05, 1.70, vPaintPos.y));
     diffuseColor.rgb *= mix(1.0, root, wall);
   }` : ''}`);
   };
@@ -165,6 +169,9 @@ uniform float uExposure;
 uniform vec2  uFogRange;
 uniform vec3  uSky;
 uniform float uSkyMix;
+uniform float uBlack;
+uniform vec3  uEdgeTintD;
+uniform vec3  uSkyD;
 
 // 云影/树隙光斑：世界空间里缓慢漂移的一层软噪声
 uniform vec3  uCamPos;
@@ -232,21 +239,17 @@ void main() {
   float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
   float z = linZ(vUv);
 
-  /* 云影（树隙光斑）：先乘进颜色，后面的调色会把它一起带暖 */
+  /* ---------------- ① 云影（树隙光斑） ---------------- */
   if (uDapple > 0.0001 && z < uFar - 0.5) {
     vec3 nrm = texture2D(tNormal, vUv).xyz * 2.0 - 1.0;
     color *= dappleAt(worldAt(vUv, z), nrm.y);
   }
 
-  /* ---------------- ① 柔和轮廓 ----------------
-     采样半径给得比线宽得多（3~4 px），差值过 smoothstep 之后得到一条
-     「模糊的暗边」，而不是 1px 的线。这是吉卜力片里物体分界的样子：
-     两块颜色之间有一道很浅的暗部，不是描边。 */
+  /* ---------------- ② 柔和轮廓 ---------------- */
   float edge = 0.0;
   if (uEdgeDark > 0.001 && z < uFar - 0.5) {
     vec2 px = uEdgeRadius / uRes;
     float e = 0.0;
-    // 两个半径 × 4 个正向，够把斜边也盖住
     for (int i = 0; i < 2; i++) {
       vec2 o = px * (1.0 + float(i) * 0.9);
       e = max(e, abs(z - linZ(vUv + vec2(o.x, 0.0))));
@@ -254,67 +257,67 @@ void main() {
       e = max(e, abs(z - linZ(vUv + vec2(0.0, o.y))));
       e = max(e, abs(z - linZ(vUv - vec2(0.0, o.y))));
     }
-    // 故意用很宽的过渡：从「几乎看不见」到「最多压暗一点点」
     edge = smoothstep(uEdgeThresh, uEdgeThresh * 4.0, e);
     float farFade = 1.0 - smoothstep(uFogRange.x, uFogRange.y, z) * 0.85;
     edge *= farFade;
   }
 
-  /* ---------------- ② 冷暖分离 ----------------
-     阴影偏蓝灰、受光偏奶油。用 wide smoothstep 而不是硬阈值，
-     所以从暗到亮是一条连续的色相漂移，正是水粉画的过渡。 */
-  float warm = smoothstep(0.02, 0.55, luma);
+  /* ---------------- ③ 冷暖分离（线性空间） ---------------- */
+  float warm = smoothstep(0.015, 0.42, luma);
   color *= mix(uShadowTint, uSunTint, warm);
   color = mix(color, color * vec3(1.02, 1.0, 0.96), uWarm);
 
-  /* ---------------- ③ 曝光 + 高光肩 ----------------
-     绘本要「亮」：整幅先提亮，再只对接近 1.0 的高光做一点点压缩，
-     免得窗灯、白墙直接切平（切平会像贴图，不像画的）。 */
+  /* ---------------- ④ 曝光 + 高光肩（线性） ---------------- */
   color *= uExposure;
   vec3 over = max(color - 0.92, vec3(0.0));
   float overMax = max(over.r, max(over.g, over.b));
   color = min(color - over * 0.45 * smoothstep(0.0, 0.5, overMax), vec3(1.0));
 
-  /* ---------------- ④ 暗部抬纸白 ----------------
-     水彩不压死黑：暗部往纸色里抬一点，整张图会「透气」。 */
+  /* ---------------- ⑤ 暗部抬纸白（线性，量很小） ---------------- */
   float dark = 1.0 - smoothstep(0.0, 0.16, luma);
   color = mix(color, uPaper * (0.62 + 0.38 * luma), dark * uPaperMix);
 
-  /* ---------------- ⑤ 饱和 / 对比 ---------------- */
-  luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  color = mix(vec3(luma), color, uSat);
-  // 轻轻的 S 曲线：不提太狠，吉卜力的亮部是「化开」的，不是刀切
-  color = mix(color, color * color * (3.0 - 2.0 * color), uContrast);
+  /* ================================================================
+   * 到此为止都是「光」。下面是「画」——换到显示空间再调，
+   * 因为对比、黑位、饱和度在 sRGB 里调才符合眼睛对颜料的预期；
+   * 在线性空间里压对比，暗部会先糊成一片灰。
+   * ================================================================ */
+  vec3 c = linearToSRGB(color);
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
 
-  /* ---------------- ⑤ 轮廓压暗（在调色之后做，免得被拉亮） ---------------- */
-  if (edge > 0.001) {
-    color = mix(color, color * uEdgeTint * 1.55, edge * uEdgeDark);
-  }
+  // ⑥ 对比 S：以 0.5 为支点，把中间调往外推
+  c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
+  // ⑦ 黑位：切掉最底下那层浮灰，暗部才「实」
+  c = max(c - uBlack, vec3(0.0)) / max(1.0 - uBlack, 0.001);
+  // ⑧ 饱和度：显示空间里加，颜色不会发脏
+  l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, uSat);
 
-  /* ---------------- ⑥ 画布质感 ----------------
-     三层叠起来才像「画的」：
-       · 细颗粒（1px）——纸纤维；
-       · 中频斑（~1/26 屏）——水彩/水粉铺色时不匀的地方；
-       · 低频横条纹（~1/90×1/26 屏）——排笔刷过的方向感。
-     全部只压/提亮度（乘法），不动色相；强度给到能看见但不脏。 */
+  /* ---------------- ⑨ 轮廓压暗 ---------------- */
+  if (edge > 0.001) c = mix(c, c * uEdgeTintD, edge * uEdgeDark);
+
+  /* ---------------- ⑩ 画布质感 ----------------
+     三层：纸纤维（1px）· 水彩不匀（~1/26 屏）· 排笔方向（横向拉长） */
   if (uGrain > 0.0) {
     vec2 pix = floor(vUv * uRes);
     float fine = hash(pix) - 0.5;
     float blot = vnoise(pix / 26.0) - 0.5;
     float brush = vnoise(vec2(pix.x / 120.0, pix.y / 11.0)) - 0.5;
     float canvas = fine * 0.34 + blot * 0.42 + brush * 0.24;
-    color *= 1.0 + canvas * uGrain;
+    c *= 1.0 + canvas * uGrain;
   }
 
-  /* ---------------- ⑦ 天际色 + 暗角 ---------------- */
+  /* ---------------- ⑪ 天际色 + 暗角 ---------------- */
   if (uSkyMix > 0.0) {
-    float haze = smoothstep(uFogRange.x * 0.6, uFogRange.y, z);
-    color = mix(color, uSky, haze * uSkyMix);
+    float haze = smoothstep(uFogRange.x * 0.75, uFogRange.y, z);
+    /* 空气透视是"冷"的：用一层蓝灰，而不是把天色混进来（天色偏绿，会让远处发灰绿） */
+    vec3 air = mix(uSkyD, vec3(0.78, 0.84, 0.90), 0.55);
+    c = mix(c, air, haze * uSkyMix);
   }
   vec2 q = vUv - 0.5;
-  color *= 1.0 - uVignette * dot(q, q) * 2.0;
+  c *= 1.0 - uVignette * dot(q, q) * 2.0;
 
-  gl_FragColor = vec4(linearToSRGB(color), 1.0);
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
 `;
 
@@ -382,15 +385,18 @@ export class PaintPipeline {
       uEdgeThresh: { value: this.edgeThresh },
       uEdgeDark: { value: this.edgeDark },
       uEdgeTint: { value: new THREE.Color(PAINT.edgeTint) },
+      uEdgeTintD: { value: new THREE.Color(PAINT.edgeTint).convertLinearToSRGB() },
+      uBlack: { value: 0.035 },
+      uSkyD: { value: new THREE.Color('#cfe0e8').convertLinearToSRGB() },
       uShadowTint: { value: unitLuma(PAINT.shadowTint) },
       uSunTint: { value: unitLuma(PAINT.sunTint) },
       uPaper: { value: new THREE.Color(PAINT.paper) },
       uPaperMix: { value: 0.05 },
-      uSat: { value: 1.34 },
-      uContrast: { value: 0.26 },
-      uWarm: { value: 0.10 },
+      uSat: { value: 1.16 },
+      uContrast: { value: 0.52 },
+      uWarm: { value: 0.05 },
       uVignette: { value: 0.16 },
-      uGrain: { value: 0.10 },
+      uGrain: { value: 0.16 },
       uTime: { value: 0 },
       uExposure: { value: 1.05 },
       uFogRange: { value: new THREE.Vector2(55, 110) },
@@ -404,7 +410,7 @@ export class PaintPipeline {
       uDappleScale: { value: 0.034 },
       uDappleDrift: { value: new THREE.Vector2() },
       uSky: { value: new THREE.Color('#cfe0e8') },
-      uSkyMix: { value: 0.04 },
+      uSkyMix: { value: 0.05 },
     };
 
     this.quadScene = new THREE.Scene();
@@ -484,9 +490,17 @@ export class PaintPipeline {
     const bg = scene.background;
     if (bg && bg.isColor) {
       u.uSky.value.copy(bg);
+      u.uSkyD.value.copy(bg).convertLinearToSRGB();
       const l = bg.r * 0.2126 + bg.g * 0.7152 + bg.b * 0.0722;
-      u.uSkyMix.value = 0.05 + 0.18 * Math.min(1, Math.max(0, (l - 0.04) / 0.3));
+      u.uSkyMix.value = 0.03 + 0.09 * Math.min(1, Math.max(0, (l - 0.04) / 0.3));
       u.uVignette.value = 0.16 + 0.10 * (1 - Math.min(1, l / 0.25));
+      /* ★夜里要换一套影调：同一套 S 曲线压在暗场上，会把整个镇子压成黑块。
+         白天对比 0.52、夜里 0.30；黑位几乎归零；曝光再抬一档——
+         吉卜力的夜是蓝得发亮，不是黑成一片。 */
+      const night = 1 - Math.min(1, Math.max(0, (l - 0.05) / 0.30));
+      u.uContrast.value = 0.52 - night * 0.24;
+      u.uBlack.value = 0.035 * (1 - night * 0.9);
+      u.uExposure.value = 1.05 + night * 0.45;
     }
     void dt;
   }
