@@ -111,8 +111,8 @@ const WATER_FRAG = /* glsl */ `
          0.20/0.34 时肉眼完全看不出（截图差分也淹没在 UI/动画噪声里）；
          0.55/0.75 时是一片明显暗块，像盖了块布。
          0.32/0.50 是能看见但不抢眼的位置——桥有了落水感，又不至于像污渍。 */
-    float shade = 1.0 - underBridge * 0.32;
-    col = mix(col, col * vec3(0.55, 0.67, 0.82), underBridge * 0.50) * shade;
+    float shade = 1.0 - underBridge * 0.42;
+    col = mix(col, col * vec3(0.50, 0.63, 0.80), underBridge * 0.62) * shade;
     // 桥缘那一线稍暗（接触感），很轻就行
     float rim = smoothstep(0.0, 0.10, underBridge) * (1.0 - smoothstep(0.18, 0.55, underBridge));
     col *= 1.0 - rim * 0.05;
@@ -199,6 +199,12 @@ function buildBridge(batch) {
   for (const ex of [x1 - 0.02, x2 + 0.02]) {
     batch.addCapsule(ex, deckY - 0.11, 0, 0.19, 2.9, C.woodMid, { axis: 'z', seg: 9 });
   }
+  /* 两侧封边：圆木是横铺的，端头朝向南北两侧——不加封边，桥侧面就是一排半圆切口，
+     远看像一排牙齿。两块长板把端头压住，桥身成了"一整个木箱"。 */
+  for (const s of [-1, 1]) {
+    batch.addBox(cx, deckY - 0.02, s * 1.40, half * 2 + 0.1, 0.26, 0.10, C.woodMid);
+  }
+
   // 两侧栏杆（跟着桥长走，别写死）
   for (const s of [-1, 1]) {
     const z = s * 1.55;

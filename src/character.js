@@ -110,7 +110,8 @@ export function createCharacter(material, opt = {}) {
     pivot.position.set(sx * 0.19, 0.48, 0);
     const b = new MeshBatch();
     // 裤腿：短胶囊。方块腿的直角膝盖在走路的摆幅里最抢眼，圆管一摆就柔和了
-    b.addCapsule(0, -0.17, 0, 0.10, 0.16, pants, { seg: 10 });
+    /* 裤腿往上抬 0.03 并略微加粗：让它插进下面那团"胯"里，而不是悬在衣服下摆外面 */
+    b.addCapsule(0, -0.15, 0, 0.105, 0.18, pants, { seg: 10 });
     // 鞋：压扁的椭球 + 一个鼓起的圆鞋头，像小圆头皮鞋
     ball(b, 0, -0.405, 0.035, 0.105, 0.07, 0.15, SHOE, 0, 0, 0, 12, 8);
     ball(b, 0, -0.392, 0.105, 0.078, 0.055, 0.075, SHOE, 0, 0, 0, 10, 7);
@@ -127,6 +128,10 @@ export function createCharacter(material, opt = {}) {
   torsoBatch.addCapsule(0, 1.30, 0, 0.095, 0.10, SKIN, { seg: 10 });
   ball(torsoBatch, 0, 1.035, 0, 0.35, 0.24, 0.232, shirt, 0, 0, 0, 14, 9);
   ball(torsoBatch, 0, 0.80, 0.006, 0.308, 0.275, 0.222, shirt, 0, 0, 0, 14, 9);
+  /* ★胯：没有这一团，躯干下缘（y≈0.53）和裤腿上缘（y≈0.49）之间会露出一道缝，
+     侧面看腿像两根挂在衣服下面的棍子——用户截图里点名的就是这里。
+     一个压扁的裤子色椭球把两边接住，腿再摆动也不会脱开。 */
+  ball(torsoBatch, 0, 0.56, 0.006, 0.275, 0.16, 0.205, pants, 0, 0, 0, 14, 9);
   // 圆领：一圈比衣服深一档的软边，把头和身子接起来
   ball(torsoBatch, 0, 1.255, 0.004, 0.163, 0.058, 0.152, accent, 0, 0, 0, 12, 7);
   const torso = meshOf(torsoBatch, material);

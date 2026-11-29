@@ -741,13 +741,27 @@ export function buildTerrace(batch, t) {
   }
 
   // 台阶：三级，踏面与坡道对得上（每级 0.95/3 深、抬 0.15）
+  /* ★台阶的"下"在外侧：z2 是台地南缘，往外（+z）越走越低。
+     第一版把高度算反了（最外面一级最高），楼梯看着是倒装的。 */
   const rise = (h - 0.1) / 3;
   for (let s = 0; s < 3; s++) {
-    const sz = z2 + stepD * (1 - (s + 0.5) / 3);
-    const topY = 0.1 + rise * (3 - s);
+    const sz = z2 + stepD * (1 - (s + 0.5) / 3);   // s=0 最外，s=2 贴台地
+    const topY = 0.1 + rise * (s + 1);
     batch.addBox(cx, topY - 0.055, sz, stepW, topY - 0.05, stepD / 3 + 0.04, 0xbfb096);
     batch.addBox(cx, topY - 0.055, sz, stepW - 0.12, topY - 0.11, stepD / 3 + 0.02, 0xcabca1);
   }
+
+  // 台面上的矮篱笆：沿北侧与西侧各一道，挡住"从台地边缘掉下去"的视线
+  for (let i = 0; i <= 6; i++) {
+    const fx = x1 + T + 0.12 + (i / 6) * (w - T * 2 - 0.24);
+    batch.addCylinder(fx, h, z1 + T + 0.12, 0.045, 0.04, 0.42, C.woodMid, { sides: 6 });
+  }
+  batch.addCapsule((x1 + x2) / 2, h + 0.40, z1 + T + 0.12, 0.04, w - T * 2 - 0.2, C.woodDark, { axis: 'x', seg: 6 });
+  for (let i = 0; i <= 5; i++) {
+    const fz = z1 + T + 0.12 + (i / 5) * (d - T * 2 - 0.24);
+    batch.addCylinder(x1 + T + 0.12, h, fz, 0.045, 0.04, 0.42, C.woodMid, { sides: 6 });
+  }
+  batch.addCapsule(x1 + T + 0.12, h + 0.40, (z1 + z2) / 2, 0.04, d - T * 2 - 0.2, C.woodDark, { axis: 'z', seg: 6 });
 
   // 台面上的花池：矮石沿 + 一圈花
   const bx = cx - w * 0.24, bz = z1 + d * 0.3;

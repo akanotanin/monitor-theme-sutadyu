@@ -587,6 +587,10 @@ export class ChickenHerd {
     for (const c of this.items) {
       const offline = c.server.status === 'offline' || c.server.status === 'unknown';
       const busy = c.server.status === 'warn';
+      // 玩家离得近就把头转过去看一眼——鸡在镇上"认得人"
+      const dxp = playerPos.x - c.pos.x;
+      const dzp = playerPos.z - c.pos.z;
+      const nearNow = Math.hypot(dxp, dzp) < 2.6;
       const speed = offline ? 0 : c.speed * (busy ? 1.35 : 1);
 
       if (!offline) {
@@ -676,6 +680,17 @@ export class ChickenHerd {
         // 翅膀贴身收拢
         c.leftWing.rotation.z += (0.02 - c.leftWing.rotation.z) * Math.min(1, dt * 4);
         c.rightWing.rotation.z += (-0.02 - c.rightWing.rotation.z) * Math.min(1, dt * 4);
+      }
+
+      /* 转头：靠近时头朝玩家，走开就慢慢回正。只转 yaw、限幅 ±0.85 rad，
+         免得脖子拧断。离线的小鸡不转（睡着了）。 */
+      if (!offline && nearNow) {
+        const want = Math.atan2(dxp, dzp);
+        let rel = (want - c.facing + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+        rel = Math.max(-0.85, Math.min(0.85, rel));
+        c.head.rotation.y += (rel - c.head.rotation.y) * Math.min(1, dt * 7);
+      } else {
+        c.head.rotation.y += (0 - c.head.rotation.y) * Math.min(1, dt * 3);
       }
 
       // 落脚高度：草地 0（小鸡脚底 -0.02，正好贴草面），桥面按桥板高度抬起来。
