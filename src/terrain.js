@@ -103,10 +103,10 @@ function addBlade(batch, x, y, z, height, width, lean, hexBase, hexTip) {
 
 /* ------------------------------ 色板 ------------------------------ */
 
-const GRASS_COOL = 0x7a9160;
-const GRASS_MID = 0x8ba268;
-const GRASS_WARM = 0xa6b777;
-const GRASS_DRY = 0xb7c083;
+const GRASS_COOL = 0x849d68;
+const GRASS_MID = 0x96af70;
+const GRASS_WARM = 0xb2c47f;
+const GRASS_DRY = 0xc0ca8a;
 const GRASS_SHADE = 0x6e865a;
 const MOSS = 0x7d935c;
 const DIRT_WARM = 0xd2b084;

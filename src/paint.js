@@ -106,8 +106,15 @@ float p_noise(vec3 x) {
   {
     // 笔触：低频定"块"，中频定"刷痕"。频率压得比第一版低一档——
     // 3.7 那档出来是「泥点」，不是笔触。
-    float n = p_noise(vPaintPos * 0.34) * 0.66 + p_noise(vPaintPos * 1.15) * 0.34;
-    diffuseColor.rgb *= 0.95 + n * 0.10;
+    /* 三个频率叠起来：大块"颜料浓淡"（0.12，约 8 单位一块）+ 中频刷痕 + 高频颗粒。
+       ★幅度从 ±5% 提到 ±15%：同一块墙面/屋面自己就该有明暗，
+         靠整幅调色去拉明暗会把画面糊成一层纱（2.2.0 的教训）。
+         这一层在世界空间里，镜头动它跟着物件走，不会变成镜片。 */
+    float n = p_noise(vPaintPos * 0.12) * 0.34
+            + p_noise(vPaintPos * 0.34) * 0.40
+            + p_noise(vPaintPos * 1.15) * 0.20
+            + p_noise(vPaintPos * 3.1) * 0.06;
+    diffuseColor.rgb *= 0.875 + n * 0.25;
     // 极轻的色温抖动：受光面偏暖、背光面偏冷，像颜料没调匀
     diffuseColor.rgb *= mix(vec3(0.985, 1.0, 0.99), vec3(1.02, 1.0, 0.975), n);
   }` : ''}
@@ -405,8 +412,8 @@ export class PaintPipeline {
       uCamUp: { value: new THREE.Vector3(0, 1, 0) },
       uCamFwd: { value: new THREE.Vector3(0, 0, -1) },
       uViewSize: { value: new THREE.Vector2(32, 24) },
-      uDapple: { value: 0.20 },
-      uDappleScale: { value: 0.034 },
+      uDapple: { value: 0.30 },
+      uDappleScale: { value: 0.045 },
       uDappleDrift: { value: new THREE.Vector2() },
       uSky: { value: new THREE.Color('#cfe0e8') },
       uSkyMix: { value: 0.04 },
