@@ -205,19 +205,32 @@ function buildBridge(batch) {
   batch.addBox(x2 + 0.23, 0.11, 0, 0.48, 0.17, 2.9, 0xb69a6f);
 }
 
-/** 河岸边的小石头、芦苇、睡莲 */
+/** 河岸边的小石头、芦苇、睡莲
+ *
+ * ★整条河的"边"原来全是方块：岸石是一排方盒子，睡莲是一张绿方片，
+ *   芦苇是三根方杆——鸭子换成圆的之后，这些立刻显得扎眼。
+ *   这里把河岸这一圈也换成圆的：岸石是压扁的揉皱球、睡莲是扁椭圆、
+ *   芦苇是细圆杆加一小撮穗。位置、数量、间距都不变，布局不会被带歪。
+ */
 function buildBanks(batch, rng) {
   const bankL = RIVER.centerX - RIVER.halfWidth - 0.12;   // 岸石贴在水边
   const bankR = RIVER.centerX + RIVER.halfWidth + 0.12;
+  let i = 0;
   for (let z = MAP.z1 - 0.4; z <= MAP.z2 + 0.4; z += 1) {
-    batch.addBox(bankL, -0.13, z, 0.42, 0.42, 0.96, C.bankStone[Math.floor(rng() * 3)]);
-    batch.addBox(bankR, -0.13, z, 0.42, 0.42, 0.96, C.bankStone[Math.floor(rng() * 3)]);
+    // 岸石：压扁的揉皱球，两块之间留一点缝隙，像随手码的石头
+    batch.addEllipsoid(bankL, -0.10, z, 0.255, 0.215, 0.55, C.bankStone[i % 3],
+      { seg: 9, rings: 7, lump: 0.26, seed: 3.1 + i });
+    batch.addEllipsoid(bankR, -0.10, z, 0.255, 0.215, 0.55, C.bankStone[(i + 1) % 3],
+      { seg: 9, rings: 7, lump: 0.26, seed: 7.4 + i });
     if (Math.abs(z) > 2.1 && rng() < 0.42) {
       const x = rng() > 0.5 ? bankL - 0.25 : bankR + 0.25;
-      batch.addBox(x, 0.22, z, 0.08, 0.58 + rng() * 0.3, 0.08, 0x698553);
-      batch.addBox(x + 0.13, 0.14, z + 0.14, 0.07, 0.4, 0.07, 0x809b57);
-      batch.addBox(x, 0.52, z, 0.13, 0.27, 0.13, 0x96704c);
+      // 芦苇：细圆杆 + 两片窄叶 + 一个穗
+      batch.addCylinder(x, -0.02, z, 0.035, 0.022, 0.55 + rng() * 0.3, 0x698553, { sides: 5 });
+      batch.addEllipsoid(x + 0.11, 0.26, z + 0.10, 0.05, 0.18, 0.04, 0x809b57,
+        { seg: 7, rings: 5, rotY: 0.4 });
+      batch.addEllipsoid(x, 0.62, z, 0.05, 0.14, 0.05, 0x96704c, { seg: 7, rings: 5 });
     }
+    i++;
   }
   // 水边的睡莲（相对河心摆放，河挪了它们跟着挪）
   const lilies = [
@@ -225,24 +238,59 @@ function buildBanks(batch, rng) {
     [RIVER.centerX - 0.65, 11.8], [RIVER.centerX + 0.75, -12.4],
   ];
   for (const [x, z] of lilies) {
-    batch.addBox(x, -0.18, z, 0.48, 0.045, 0.42, 0x5c8e68);
-    batch.addBox(x + 0.16, -0.13, z + 0.08, 0.18, 0.12, 0.18, 0xe7a5ae);
+    // 叶子：压扁的椭圆，略带缺口；花：几瓣围一圈
+    batch.addEllipsoid(x, -0.175, z, 0.27, 0.028, 0.23, 0x5c8e68, { seg: 12, rings: 5, lump: 0.14, seed: x * 3.7 });
+    batch.addEllipsoid(x - 0.02, -0.178, z - 0.01, 0.10, 0.03, 0.09, 0x6fa075, { seg: 8, rings: 4 });
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;
+      batch.addEllipsoid(x + 0.12 + Math.cos(a) * 0.05, -0.145, z + 0.06 + Math.sin(a) * 0.05,
+        0.045, 0.035, 0.045, 0xe7a5ae, { seg: 7, rings: 5 });
+    }
+    batch.addEllipsoid(x + 0.12, -0.135, z + 0.06, 0.03, 0.025, 0.03, 0xf6d98a, { seg: 6, rings: 4 });
   }
 }
 
-/** 小河上漂的小鸭子 */
+/** 小河上漂的小鸭子
+ *
+ * ★为什么重做：原来的鸭子是六个方块拼的（身体、脖子、嘴各一个盒），
+ *   和现在圆润的房子、树、鸡完全不是一个语言——在河面上像一块漂着的积木。
+ *   这里换成椭球 + 圆台：身子一个蛋、脖子粗一点直接接到头、嘴是压扁的圆台，
+ *   翅膀贴两侧、尾巴只留一撮。
+ */
 function buildDuck(material, x, z) {
   const g = new THREE.Group();
   const b = new MeshBatch();
-  b.addBox(0, 0.13, 0, 0.52, 0.34, 0.68, 0xdfc78f);
-  b.addBox(0, 0.39, 0.25, 0.34, 0.38, 0.34, 0xf1dfb3);
-  b.addBox(0, 0.37, 0.52, 0.3, 0.14, 0.25, 0xd98b3e);
-  b.addBox(-0.11, 0.46, 0.41, 0.07, 0.075, 0.045, 0x403c35);
-  b.addBox(0.11, 0.46, 0.41, 0.07, 0.075, 0.045, 0x403c35);
+
+  const BODY = 0xdcc08a;
+  const BODY_LIGHT = 0xf3e4c1;
+  const BEAK = 0xdd8b33;
+  const EYE = 0x3c3830;
+  const WING = 0xcdb383;
+
+  // 身子：压扁的蛋，前胸略高
+  b.addEllipsoid(0, 0.16, 0, 0.26, 0.175, 0.34, BODY, { seg: 14, rings: 10 });
+  b.addEllipsoid(0, 0.19, 0.15, 0.23, 0.165, 0.19, BODY_LIGHT, { seg: 12, rings: 9 });
+  // 尾巴：只留一撮，不要把轮廓拆碎
+  b.addEllipsoid(0, 0.225, -0.30, 0.11, 0.085, 0.13, BODY_LIGHT, { seg: 10, rings: 7 });
+  // 脖子：粗短，直接顶到头（原来是细杆，远看头像浮着）
+  b.addCylinder(0, 0.22, 0.20, 0.135, 0.105, 0.16, BODY_LIGHT, { sides: 10 });
+  // 头：略扁的球，位置压低一点，和脖子咬住
+  b.addEllipsoid(0, 0.41, 0.27, 0.145, 0.135, 0.155, BODY_LIGHT, { seg: 12, rings: 9 });
+  // 嘴：扁圆台朝前，橘色；再加一小块深一号做上下喙的分界
+  b.addCylinder(0, 0.372, 0.36, 0.09, 0.03, 0.145, BEAK, { sides: 8, rotY: 0 });
+  b.addEllipsoid(0, 0.385, 0.43, 0.055, 0.026, 0.06, 0xc9752a, { seg: 8, rings: 6 });
+  // 眼睛：贴在头两侧偏前
+  b.addEllipsoid(-0.095, 0.445, 0.35, 0.028, 0.03, 0.02, EYE, { seg: 8, rings: 6 });
+  b.addEllipsoid(0.095, 0.445, 0.35, 0.028, 0.03, 0.02, EYE, { seg: 8, rings: 6 });
+  // 两侧翅膀：贴身的扁椭球，深一档，坐出体积
+  b.addEllipsoid(-0.215, 0.185, -0.02, 0.055, 0.10, 0.195, WING, { seg: 10, rings: 7, rotY: 0.15 });
+  b.addEllipsoid(0.215, 0.185, -0.02, 0.055, 0.10, 0.195, WING, { seg: 10, rings: 7, rotY: -0.15 });
+
   const mesh = b.build(material);
   mesh.castShadow = true;
   g.add(mesh);
   g.position.set(x, RIVER.waterY, z);
+  g.scale.setScalar(1.15);
   g.rotation.y = z > 0 ? 0 : Math.PI;
   g.userData.startZ = z;
   return g;
