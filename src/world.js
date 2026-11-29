@@ -14,6 +14,7 @@ import { buildSmoke, buildFireflies } from './fx.js';
 import { buildNature } from './nature.js';
 import { buildInhabitants } from './inhabitants.js';
 import { addRectCollider } from './collision.js';
+import { paintMaterial } from './paint.js';
 
 /* ------------------------------------------------------------------ *
  * 把整个小镇拼起来
@@ -21,7 +22,7 @@ import { addRectCollider } from './collision.js';
 
 export function buildWorld(scene) {
   const rng = mulberry32(20241117);
-  const voxel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  const voxel = paintMaterial();
   const glass = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
   const group = new THREE.Group();
@@ -192,7 +193,7 @@ export function buildWorld(scene) {
 
   // ---- 喷泉水花 ----
   const jetGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
-  const jetMat = new THREE.MeshStandardMaterial({ color: 0xbfe6e0, roughness: 0.4 });
+  const jetMat = paintMaterial({ vertexColors: false, color: 0xbfe6e0 });
   const jets = fountainJets.map((j) => {
     const mesh = new THREE.Mesh(jetGeo, jetMat);
     mesh.castShadow = false;

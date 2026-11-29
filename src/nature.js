@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBatch, mulberry32 } from './util.js';
 import { C, MAP, P, LAYOUT, TREES, BUSHES, isInRiver } from './config.js';
 import { addCircleCollider } from './collision.js';
+import { paintMaterial } from './paint.js';
 
 /* ------------------------------------------------------------------ *
  * 树、灌木、花草、蘑菇、石头、倒木、云、蝴蝶
@@ -13,35 +14,46 @@ const LEAF_SETS = C.leaves.map((arr) => arr.map((h) => parseInt(h.slice(1), 16))
 function buildTreeCanopy(palette, seed) {
   const b = new MeshBatch();
   const r = mulberry32(seed);
-  const pick = () => palette[Math.floor(r() * palette.length)];
-  const boxes = [
-    [0, 1.25, 0, 2.15, 1.6, 1.95],
-    [-0.85, 0.75, 0.12, 1.45, 1.35, 1.55],
-    [0.86, 0.76, -0.1, 1.5, 1.4, 1.55],
-    [0.05, 0.72, 0.87, 1.75, 1.25, 1.35],
-    [-0.05, 0.86, -0.87, 1.65, 1.35, 1.35],
-    [-0.52, 1.72, -0.25, 1.25, 1.15, 1.25],
-    [0.61, 1.63, 0.25, 1.2, 1.1, 1.2],
+  /* 树冠 = 几团揉皱的球叠在一起。
+     ★不再是方块：方块树冠是「体素」，球团才有吉卜力那种蓬松的叶量。
+     每团按高度取色（下暗上亮），再把最上面两团收小一点，轮廓就是一朵云。 */
+  const clumps = [
+    [0, 1.22, 0, 1.10],
+    [-0.84, 0.82, 0.12, 0.78],
+    [0.86, 0.80, -0.10, 0.80],
+    [0.04, 0.76, 0.86, 0.86],
+    [-0.06, 0.86, -0.86, 0.82],
+    [-0.52, 1.72, -0.22, 0.70],
+    [0.60, 1.64, 0.26, 0.66],
   ];
-  boxes.forEach((u, d) => {
-    const shade = u[1] < 1 ? 0 : u[1] < 1.7 ? 1 : u[1] < 2 ? 2 : 3;
+  for (const [cx, cy, cz, rad] of clumps) {
+    const shade = cy < 1.0 ? 0 : cy < 1.5 ? 1 : cy < 1.95 ? 2 : 3;
     const color = palette[Math.min(palette.length - 1, shade)];
-    b.addBox(u[0], u[1], u[2], u[3], u[4], u[5], color, (d % 2) * Math.PI / 2);
-  });
-  const extra = [[-0.72, 2.12, 0.28], [0.25, 2.24, -0.34], [0.82, 1.48, 0.56], [-0.96, 1.18, -0.45]];
-  extra.forEach((u, d) => {
-    b.addBox(u[0], u[1], u[2], 0.62, 0.48, 0.58, palette[(d + 2) % palette.length]);
-  });
+    b.addEllipsoid(cx, cy, cz, rad * 1.06, rad * 0.94, rad, color, {
+      seg: 12, rings: 9, lump: 0.26, seed: 1 + Math.floor(r() * 7),
+    });
+  }
+  // 叶子的小团：只做轮廓，不占体积
+  for (let i = 0; i < 5; i++) {
+    const a = r() * Math.PI * 2;
+    const d = 0.85 + r() * 0.35;
+    b.addEllipsoid(Math.cos(a) * d, 1.15 + r() * 0.9, Math.sin(a) * d, 0.3, 0.26, 0.3,
+      palette[2 + (i % 2)], { seg: 8, rings: 6, lump: 0.4, seed: 2 + i });
+  }
   return b.buildGeometry();
 }
 
 function addTree(trunkBatch, parent, x, z, scale, rng, withFruit) {
-  const r = withFruit ? 0x84603d : 0x74543b;
-  // 树干
-  trunkBatch.addBox(x, 1.05 * scale, z, 0.64 * scale, 2.1 * scale, 0.64 * scale, r);
-  trunkBatch.addBox(x + 0.22 * scale, 1.0 * scale, z + 0.33 * scale, 0.16 * scale, 1.3 * scale, 0.08 * scale, 0x9a7047);
-  trunkBatch.addBox(x - 0.28 * scale, 0.18, z + 0.16 * scale, 0.5 * scale, 0.24, 0.34 * scale, 0x66503b);
-  trunkBatch.addBox(x + 0.24 * scale, 0.16, z - 0.22 * scale, 0.48 * scale, 0.22, 0.35 * scale, 0x66503b);
+  const r = withFruit ? 0x8a6440 : 0x7b5a3f;
+  /* 树干改成圆台 + 两根分叉：方块树的「柱子」感全在这里。
+     底部再加一圈浅浅的根瘤（压扁的球），树才像是长在土里。 */
+  trunkBatch.addCylinder(x, 0, z, 0.34 * scale, 0.2 * scale, 2.15 * scale, r, { sides: 9 });
+  trunkBatch.addEllipsoid(x, 0.1 * scale, z, 0.42 * scale, 0.18 * scale, 0.42 * scale, 0x6b4f39,
+    { seg: 9, rings: 5, lump: 0.3, seed: 3 });
+  trunkBatch.addCylinder(x - 0.18 * scale, 1.5 * scale, z + 0.02 * scale, 0.11 * scale, 0.06 * scale,
+    0.85 * scale, 0x6f5139, { sides: 7, rotY: 0.4 });
+  trunkBatch.addCylinder(x + 0.16 * scale, 1.3 * scale, z - 0.05 * scale, 0.1 * scale, 0.05 * scale,
+    0.75 * scale, 0x6f5139, { sides: 7, rotY: -0.5 });
 
   const variant = Math.abs(Math.floor(x * 13 + z * 7)) % 4;
   const palette = LEAF_SETS[variant];
@@ -113,13 +125,17 @@ export function buildNature(voxelMaterial, keepouts = []) {
   }
 
   // ---- 灌木 ----
-  const bushPalette = [0x547f58, 0x6d945e, 0x4f7961, 0x789c62];
+  const bushPalette = [0x4f7a52, 0x668c56, 0x4b7660, 0x72935b];
   BUSHES.forEach(([x, z], i) => {
     const s = 0.75 + (i % 3) * 0.18;
-    decorBatch.addBox(x, 0.32 * s, z, 0.9 * s, 0.62 * s, 0.8 * s, bushPalette[i % 4]);
-    decorBatch.addBox(x - 0.35 * s, 0.22 * s, z + 0.12, 0.55 * s, 0.42 * s, 0.52 * s, bushPalette[(i + 1) % 4]);
-    decorBatch.addBox(x + 0.32 * s, 0.24 * s, z - 0.14, 0.52 * s, 0.46 * s, 0.48 * s, bushPalette[(i + 2) % 4]);
-    if (i % 3 === 0) decorBatch.addBox(x + 0.12, 0.66 * s, z + 0.24, 0.14, 0.14, 0.14, 0xe9b181);
+    /* 灌木也是球团：三团错开，比一个方块更像"一丛" */
+    decorBatch.addEllipsoid(x, 0.42 * s, z, 0.62 * s, 0.44 * s, 0.58 * s, bushPalette[i % 4],
+      { seg: 9, rings: 6, lump: 0.34, seed: 4 + i });
+    decorBatch.addEllipsoid(x - 0.38 * s, 0.3 * s, z + 0.14 * s, 0.4 * s, 0.3 * s, 0.38 * s, bushPalette[(i + 1) % 4],
+      { seg: 8, rings: 5, lump: 0.36, seed: 9 + i });
+    decorBatch.addEllipsoid(x + 0.36 * s, 0.32 * s, z - 0.12 * s, 0.38 * s, 0.32 * s, 0.36 * s, bushPalette[(i + 2) % 4],
+      { seg: 8, rings: 5, lump: 0.36, seed: 14 + i });
+    if (i % 3 === 0) decorBatch.addEllipsoid(x + 0.1, 0.72 * s, z + 0.22, 0.1, 0.1, 0.1, 0xe9b181, { seg: 6, rings: 4 });
     addCircleCollider(x, z, 0.45 * s);
   });
 
@@ -133,15 +149,20 @@ export function buildNature(voxelMaterial, keepouts = []) {
     if (i % 3 === 0) {
       const color = flowerPalette[Math.floor(rng() * flowerPalette.length)];
       const s = 0.65 + rng() * 0.55;
-      decorBatch.addBox(x, 0.17 * s, z, 0.06, 0.3 * s, 0.06, 0x547c4c);
-      for (const [ox, oz] of [[-0.13, 0], [0.13, 0], [0, -0.13], [0, 0.13]]) {
-        decorBatch.addBox(x + ox * s, 0.31 * s, z + oz * s, 0.15 * s, 0.11 * s, 0.15 * s, color);
+      decorBatch.addCylinder(x, 0.02, z, 0.022, 0.018, 0.3 * s, 0x547c4c, { sides: 5 });
+      /* 花瓣：五片压扁的小球围一圈，比四个方块更像花 */
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + s;
+        decorBatch.addEllipsoid(x + Math.cos(a) * 0.085 * s, 0.33 * s, z + Math.sin(a) * 0.085 * s,
+          0.062 * s, 0.036 * s, 0.062 * s, color, { seg: 6, rings: 4 });
       }
-      decorBatch.addBox(x, 0.31 * s, z, 0.09 * s, 0.1 * s, 0.09 * s, 0xf6e3b4);
+      decorBatch.addEllipsoid(x, 0.335 * s, z, 0.038 * s, 0.03 * s, 0.038 * s, 0xf6e3b4, { seg: 6, rings: 4 });
     } else {
       const g = C.grass[Math.floor(rng() * 3)];
-      decorBatch.addBox(x, 0.17, z, 0.07, 0.3 + rng() * 0.2, 0.07, g);
-      decorBatch.addBox(x + 0.12, 0.12, z + 0.06, 0.06, 0.23, 0.06, g);
+      // 草叶：细长的圆锥，两三根一组
+      decorBatch.addCylinder(x, 0.02, z, 0.028, 0.006, 0.34 + rng() * 0.22, g, { sides: 4 });
+      decorBatch.addCylinder(x + 0.11, 0.02, z + 0.06, 0.024, 0.005, 0.22 + rng() * 0.16, g, { sides: 4 });
+      decorBatch.addCylinder(x - 0.08, 0.02, z - 0.07, 0.022, 0.004, 0.18 + rng() * 0.14, g, { sides: 4 });
     }
   }
 
@@ -151,7 +172,9 @@ export function buildNature(voxelMaterial, keepouts = []) {
     const z = P(-16) + rng() * P(32);
     if (Math.abs(z) < P(1.8) || blocked(x, z, 0.3)) continue;
     const s = 0.35 + rng() * 0.45;
-    decorBatch.addBox(x, 0.18, z, s, 0.32 + rng() * 0.3, s * 1.1, [0x8d8b79, 0xa09b84, 0x7d8172][i % 3]);
+    /* 石头：压扁的揉皱球，一半埋进地里 */
+    decorBatch.addEllipsoid(x, 0.16 + rng() * 0.06, z, s * 0.86, s * 0.62, s * 0.8,
+      [0x8d8b79, 0xa09b84, 0x7d8172][i % 3], { seg: 9, rings: 6, lump: 0.42, seed: 20 + i, rotY: rng() * 3 });
   }
 
   // ---- 蘑菇 ----
@@ -161,15 +184,19 @@ export function buildNature(voxelMaterial, keepouts = []) {
     if (Math.abs(z) < P(1.8) || blocked(x, z, 0.3)) continue;
     for (let k = 0; k < 4; k++) {
       const a = (k * Math.PI) / 2;
-      decorBatch.addBox(x + Math.cos(a) * 0.16, 0.27, z + Math.sin(a) * 0.16, 0.12, 0.5, 0.24, k % 2 ? 0x4f7c58 : 0x669361, (k * Math.PI) / 4);
+      const mx = x + Math.cos(a) * 0.18;
+      const mz = z + Math.sin(a) * 0.18;
+      decorBatch.addCylinder(mx, 0.02, mz, 0.05, 0.045, 0.22, 0xe8dfc4, { sides: 6 });
+      decorBatch.addEllipsoid(mx, 0.24, mz, 0.16, 0.11, 0.16, k % 2 ? 0x9c5a56 : 0xc06d5e,
+        { seg: 8, rings: 5, lump: 0.18, seed: 30 + k });
     }
   }
 
   // ---- 倒木 ----
   for (const [x, z, rot] of [[P(19), P(9), 0], [P(13), P(-12), 1.57], [P(19), P(-14), 0]]) {
-    decorBatch.addBox(x, 0.34, z, 1.85, 0.55, 0.58, 0x6f5139, rot);
-    decorBatch.addBox(x - 0.65, 0.37, z + 0.28, 0.18, 0.32, 0.18, 0x98704a);
-    decorBatch.addBox(x + 0.93, 0.34, z, 0.08, 0.43, 0.44, 0xb08a5b, rot);
+    decorBatch.addCapsule(x, 0.32, z, 0.3, 1.5, 0x6f5139, { axis: 'x', seg: 8, rotY: rot });
+    decorBatch.addEllipsoid(x - 0.7, 0.36, z + 0.2, 0.12, 0.1, 0.12, 0x98704a, { seg: 6, rings: 4 });
+    decorBatch.addEllipsoid(x + 0.62, 0.3, z - 0.16, 0.1, 0.09, 0.1, 0xb08a5b, { seg: 6, rings: 4 });
     addCircleCollider(x, z, 1.0);
   }
 
@@ -215,7 +242,7 @@ export function buildNature(voxelMaterial, keepouts = []) {
   const butterflySpecs = [[-5.3, 1.2, 0xf1c863], [1.4, 1.1, 0xd894b3], [-12.7, 7.2, 0xf3dd8a], [18.4, 5.2, 0xb6a2dc], [-8.2, 12.2, 0xedaa65]];
   for (const [x, z, color] of butterflySpecs) {
     const g = new THREE.Group();
-    const wingMat = new THREE.MeshStandardMaterial({ color, roughness: 0.8, side: THREE.DoubleSide });
+    const wingMat = paintMaterial({ vertexColors: false, color, side: THREE.DoubleSide });
     const left = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.24), wingMat);
     const right = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.24), wingMat);
     left.position.x = -0.1;

@@ -26,6 +26,9 @@ export function buildInhabitants(material, interactables) {
       hair: hexToInt(def.hair, 0x71503d),
       hat: def.hat ? hexToInt(def.hat, 0xc99a58) : undefined,
       skirt: def.id === 'lulu',
+      // 露露的裙子上加一条米白围裙：三个村民里只有她是「看店/看花」的打扮，
+      // 围裙让剪影和另外两位区分开，又不用改配色
+      apron: def.id === 'lulu',
       rod: def.id === 'ahe',
       staff: def.id === 'noah',
     });

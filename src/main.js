@@ -14,6 +14,7 @@ import { ServerCards } from './cards.js';
 import { ProbePanel } from './panel.js';
 import { resolvePhase, sampleAt, sunAzimuth } from './daylight.js';
 import { sound } from './sound.js';
+import { PaintPipeline, paintMaterial, OVERLAY_LAYER, UI_LAYER } from './paint.js';
 
 /* ------------------------------------------------------------------ *
  * 渲染器 / 场景 / 光照 —— 统一在这里初始化
@@ -36,31 +37,43 @@ if (THEME.lowQuality) {
 }
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.shadowMap.enabled = THEME.shadows !== false;
+/* 赛璐璐要的是「平涂色块」，不是电影感的宽容度：
+   ★关掉 ACES。ACES 会把高光卷成奶油色、把饱和色压灰，正好是赛璐璐的反面。
+     这里让颜色原样出（线性空间调色交给 paint.js 的合成 pass）。 */
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#dfe5d8');
 // 雾是「相机深度」的事，相机没放大 → 近端保持 48；远端随地图放大留一点余量（阴影范围另算）
 scene.fog = new THREE.Fog('#dfe5d8', 48, 100 + 10 * (LAYOUT - 1));
 
-const hemi = new THREE.HemisphereLight('#fff0dc', '#536f78', 1.65);
+/* ★绘本/吉卜力式的光比：天光（冷）托底 + 一盏暖阳。
+   和赛璐璐正好相反——这里要的是**柔和过渡**，所以环境光给得很足，
+   暗部大约是亮面的 45~55%，阴影里也看得见颜色。
+   （量纲仍是 three 的物理量：最终漫反射 ≈ (hemi + sun·N·L) / π） */
+const hemi = new THREE.HemisphereLight('#e9f2f8', '#c3b18a', 1.55);
 scene.add(hemi);
-const fill = new THREE.DirectionalLight('#c3d5e6', 0.3);
+const fill = new THREE.DirectionalLight('#cfe0f0', 0.18);
 fill.position.set(14, 22, -12);
 scene.add(fill);
-const sun = new THREE.DirectionalLight('#ffdfb5', 2.45);
+const sun = new THREE.DirectionalLight('#fff2d2', 1.62);
 sun.castShadow = THEME.shadows !== false;
 sun.position.set(-20, 30, 16);
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.camera.left = -29 * LAYOUT;
 sun.shadow.camera.right = 29 * LAYOUT;
 sun.shadow.camera.top = 29 * LAYOUT;
 sun.shadow.camera.bottom = -29 * LAYOUT;
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 85 * LAYOUT;
+/* ★设完 left/right/top/bottom 必须手动 updateProjectionMatrix()：
+   正交阴影相机的投影矩阵只在构造时算过一次（默认 ±5），
+   不刷新的话阴影相机永远只覆盖原点附近那 10×10 的一块，
+   整座镇子等于没有投影——这也是原版看起来"没有影子"的真正原因。 */
+sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0007;
 /* ★normalBias 必须显著大于「一个阴影贴图像素」。
    阴影相机跨度 ±29×LAYOUT≈±37.7，2048 贴图 → 单像素 ≈ 0.037 世界单位；
@@ -76,6 +89,32 @@ sun.shadow.normalBias = 0.09;
    想真的更柔只有两条路：调大 mapSize（更贵）或换 VSMShadowMap（有漏光、多一趟 pass）。
    这里选择什么都不做，删掉误导性的旋钮。 */
 scene.add(sun, sun.target);
+
+/* ------------------------------------------------------------------ *
+ * 赛璐璐管线
+ * ------------------------------------------------------------------ */
+const CEL_QUERY = new URLSearchParams(location.search);
+const paint = new PaintPipeline(renderer, scene);
+paint.setEnabled(CEL_QUERY.get('paint') !== '0');
+paint.edgeDark = CEL_QUERY.has('edge') ? clamp(Number(CEL_QUERY.get('edge')) || 0, 0, 1) : 0.32;
+if (CEL_QUERY.has('ss')) paint.ss = clamp(Number(CEL_QUERY.get('ss')) || 1, 0.6, 2);
+/* 调色参数用 URL 一次覆盖，方便对着截图试数值（不用每次改代码重打）：
+   ?grade=sat=1.2,contrast=0.2,expo=1.05,paper=0.08,grain=0.08,edge=0.3,sky=0.1,warm=0.2 */
+if (CEL_QUERY.get('grade')) {
+  const map = { sat: 'uSat', contrast: 'uContrast', expo: 'uExposure', paper: 'uPaperMix', grain: 'uGrain', edge: 'uEdgeDark', sky: 'uSkyMix', warm: 'uWarm', vig: 'uVignette' };
+  for (const part of CEL_QUERY.get('grade').split(',')) {
+    const [k, v] = part.split('=');
+    const key = map[k.trim()];
+    const val = Number(v);
+    if (key && Number.isFinite(val)) paint.uniforms[key].value = val;
+  }
+}
+/* ★初始尺寸必须在这里给一次：resize() 只挂在 window.resize 上，启动时不会自动跑，
+   漏了这一句离屏缓冲就停在 1×1，整屏是一块拉伸的垃圾色（实测是一整片砖红）。 */
+paint.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
+/* 卡片、烟、雨这些 Sprite 被 paint.js 挪到 layer 2（法线 pass 不画它们），
+   主相机必须显式打开 layer 2，否则整个卡片层会消失。 */
+const CAM_LAYERS_READY = () => { camRig.camera.layers.enable(OVERLAY_LAYER); camRig.camera.layers.enable(UI_LAYER); };
 
 /* ---- 一天里的光 ----
    主题设置 daylight 可以是 auto / day / dusk / night（见 daylight.js）。
@@ -161,6 +200,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const camRig = new TownCamera(window.innerWidth / window.innerHeight);
+CAM_LAYERS_READY();
 if (THEME.viewHeight) {
   const vh = Number(THEME.viewHeight);
   if (Number.isFinite(vh)) { camRig.viewHeight = vh; camRig.resize(window.innerWidth / window.innerHeight); }
@@ -172,7 +212,7 @@ world = buildWorld(scene);
    而固定档（?daylight=night）的 tickDaylight 会直接 return，永远不会补这一下。
    结果就是：夜里草地暗了，河却还是白天那个亮青——像一条自发光的灯带。 */
 applyDaylight(sampleAt(daylightPhase));
-const playerMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+const playerMaterial = paintMaterial();
 const player = new Player(playerMaterial);
 scene.add(player.root);
 camRig.snapTo(player.pos.x, player.pos.z);
@@ -191,6 +231,8 @@ const probeUI = new ProbeUI();
 const herd = new ChickenHerd(playerMaterial, world.interactables);
 scene.add(herd.group);
 const serverCards = new ServerCards(scene);
+/* 卡片层挂在 layer 3：合成之后再画，不参与描边、也不吃冷暖调色（UI 要原色） */
+paint.setUiGroup(serverCards.group);
 serverCards.setMode(CARD_MODE);
 const panel = new ProbePanel();
 const feed = new ServerFeed();
@@ -871,6 +913,8 @@ function resize() {
   renderer.setPixelRatio(lowQuality ? 1 : Math.min(window.devicePixelRatio || 1, 1.8));
   renderer.setSize(w, h, false);
   camRig.resize(w / h);
+  paint.setSize(w, h, renderer.getPixelRatio());
+  CAM_LAYERS_READY();
 }
 window.addEventListener('resize', resize);
 
@@ -911,6 +955,8 @@ function applyLowQuality() {
   renderer.shadowMap.enabled = false;
   renderer.setPixelRatio(1);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  // 低画质档直接退回直出：法线 pass 是整套管线里最贵的一步，先砍它
+  paint.setEnabled(false);
   sun.castShadow = false;
   scene.traverse((o) => {
     if (!o.material) return;
@@ -996,7 +1042,7 @@ function frame(now) {
   serverCards.update(herd.items, player.pos, probeUI.focusedId, dt, camRig.camera);
   updateHover();
 
-  renderer.render(scene, camRig.camera);
+  paint.render(camRig.camera, scene, dt, elapsed);
 
   if (!api.ready) {
     api.ready = true;
@@ -1290,5 +1336,21 @@ const api = {
   panel,          // 验收/调试：直接驱动列表（模拟 WS 推送、检查节点复用）
 };
 window.__TOWN__ = api;
+/* 赛璐璐管线的调试句柄：截图/验收时直接读中间缓冲、开关描边用 */
+window.__PAINT__ = {
+  pipeline: paint,
+  renderer, scene, camera: camRig.camera,
+  /** 读中间缓冲的一个像素（诊断管线用；HalfFloat 读到的是半精度位模式） */
+  readPixel(target, x, y) {
+    const isHalf = target === 'color';
+    const rt = isHalf ? paint.rtColor : paint.rtNormal;
+    const buf = isHalf ? new Uint16Array(4) : new Uint8Array(4);
+    try {
+      renderer.readRenderTargetPixels(rt, x, y, 1, 1, buf);
+      return Array.from(buf);
+    } catch (e) { return 'ERR ' + e.message; }
+  },
+  set(patch) { Object.assign(paint, patch); return { ...paint }; },
+};
 
 requestAnimationFrame(frame);

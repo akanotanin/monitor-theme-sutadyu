@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBatch } from './util.js';
 import { C, FARM, LAYOUT } from './config.js';
 import { addRectCollider } from './collision.js';
+import { paintMaterial } from './paint.js';
 
 /* ------------------------------------------------------------------ *
  * 农田：一垄垄翻好的土 + 四种作物 + 稻草人 + 农具
@@ -130,9 +131,9 @@ export function buildFarm(voxelMaterial, unlitMaterial, rng, interactables) {
 
   // ---- 作物 ----
   const patchGeo = new THREE.BoxGeometry(0.8, 0.045, 0.72);
-  const patchMat = new THREE.MeshStandardMaterial({ color: 0x594233, roughness: 0.95 });
+  const patchMat = paintMaterial({ vertexColors: false, color: 0x594233 });
   const sproutGeo = new THREE.BoxGeometry(0.18, 0.24, 0.18);
-  const sproutMat = new THREE.MeshStandardMaterial({ color: 0x83a65e, roughness: 0.9 });
+  const sproutMat = paintMaterial({ vertexColors: false, color: 0x83a65e });
 
   const places = [];
   const types = ['pumpkin', 'cabbage', 'sunflower', 'turnip'];

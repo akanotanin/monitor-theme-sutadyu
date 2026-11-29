@@ -205,6 +205,53 @@ function part(batch, shade, material) {
   return mesh;
 }
 
+/* ------------------------------------------------------------------ *
+ * 圆润的小鸡：蛋形身体 + 球头 + 圆锥喙 + 一片扇形尾羽
+ *
+ * ★为什么不再用方块：方块鸡看起来像「贴了张鸡的贴图」，而吉卜力的动物
+ *   是「几团面团捏出来的」：胸腹两团叠成蛋形、尾羽是五片压扁的椭球扇开、
+ *   腿细到几乎只剩影子。轮廓圆了，才和镇里圆润的树冠、屋脊是一套语言。
+ * ★所有部件仍然合并在原来的六个网格里（身体/两翼/头/两腿/光环/影子），
+ *   动画只转原来的 head / wing / leg 引用，ChickenHerd 不用改。
+ * ------------------------------------------------------------------ */
+
+const _featherGeo = new Map();
+function chickenSphere(seg, rings) {
+  const key = `${seg}:${rings}`;
+  let g = _featherGeo.get(key);
+  if (!g) {
+    g = new THREE.SphereGeometry(1, seg, rings);
+    _featherGeo.set(key, g);
+  }
+  return g;
+}
+
+const _cm4 = new THREE.Matrix4();
+const _cpos = new THREE.Vector3();
+const _cquat = new THREE.Quaternion();
+const _ceuler = new THREE.Euler();
+const _cscale = new THREE.Vector3();
+
+/** 任意朝向的椭球：尾羽要后仰、脚趾要往两侧撇，addEllipsoid 的 rotY 不够用 */
+function chickenBall(batch, cx, cy, cz, sx, sy, sz, hex, rx = 0, ry = 0, rz = 0, seg = 12, rings = 8) {
+  _cpos.set(cx, cy, cz);
+  _ceuler.set(rx, ry, rz);
+  _cquat.setFromEuler(_ceuler);
+  _cscale.set(sx, sy, sz);
+  _cm4.compose(_cpos, _cquat, _cscale);
+  batch.addGeometry(chickenSphere(seg, rings), _cm4, hex);
+}
+
+/** 圆锥（喙）：ConeGeometry 默认尖朝 +y，绕 x 转 90° 让它朝 +z */
+function chickenCone(batch, cx, cy, cz, radius, height, hex, rotX = Math.PI / 2, sides = 10) {
+  _cpos.set(cx, cy, cz);
+  _ceuler.set(rotX, 0, 0);
+  _cquat.setFromEuler(_ceuler);
+  _cscale.set(1, 1, 1);
+  _cm4.compose(_cpos, _cquat, _cscale);
+  batch.addGeometry(new THREE.ConeGeometry(radius, height, sides, 1), _cm4, hex);
+}
+
 /**
  * 造一只小鸡（本地坐标：脚底 y=0，正面朝 +z）
  * @returns {{ root: THREE.Group, head: THREE.Group, leftLeg: THREE.Group, rightLeg: THREE.Group,
@@ -216,41 +263,69 @@ export function buildChicken(material, paletteIndex = 0, scale = 0.85) {
 
   // ---- 身体 ----
   const bodyBatch = new MeshBatch();
-  bodyBatch.addBox(0, 0.33, 0, 0.44, 0.32, 0.52, pal.body); // 躯干
-  bodyBatch.addBox(0, 0.2, 0.04, 0.34, 0.14, 0.42, pal.wing); // 腹部
-  bodyBatch.addBox(0, 0.44, -0.3, 0.22, 0.26, 0.16, pal.tail, 0); // 尾羽
-  bodyBatch.addBox(0, 0.56, -0.32, 0.12, 0.12, 0.1, pal.tail, 0); // 尾尖
+  // 胸腹两团：后团高一点、前团低一点，叠出来才是「头重脚轻」的蛋，
+  // 单放一颗球只会像颗蛋，看不出是只鸟
+  chickenBall(bodyBatch, 0, 0.335, -0.02, 0.235, 0.245, 0.255, pal.body, 0, 0, 0, 13, 9);
+  chickenBall(bodyBatch, 0, 0.29, 0.075, 0.195, 0.20, 0.195, pal.body, 0, 0, 0, 13, 9);
+  // 腹部压深一档，羽毛的层次靠这点明度差，不靠贴图
+  chickenBall(bodyBatch, 0, 0.205, 0.055, 0.165, 0.115, 0.155, pal.wing, 0, 0, 0, 12, 8);
+  // 尾根一团，把五片尾羽的根部收干净
+  chickenBall(bodyBatch, 0, 0.43, -0.205, 0.105, 0.105, 0.09, pal.tail, 0, 0, 0, 10, 8);
+  // 尾羽：五片压扁的椭球扇开。★鸡的辨识度一半在翘起的尾扇上，
+  // 所以这是全身唯一「薄」的部件，别的都保持面团一样的厚度
+  for (let i = 0; i < 5; i++) {
+    const t = i - 2;
+    chickenBall(
+      bodyBatch,
+      t * 0.052, 0.50 + (0.06 - Math.abs(t) * 0.012), -0.265 - Math.abs(t) * 0.012,
+      0.032, 0.125 - Math.abs(t) * 0.008, 0.048,
+      pal.tail,
+      -0.92, 0, -t * 0.22, 10, 7,
+    );
+  }
   const body = part(bodyBatch, pal, material);
   root.add(body);
 
   // ---- 翅膀 ----
   const wingBatch = new MeshBatch();
-  wingBatch.addBox(0, 0, 0, 0.07, 0.2, 0.3, pal.wing);
+  chickenBall(wingBatch, 0, 0, 0, 0.05, 0.13, 0.19, pal.wing, 0, 0, 0, 10, 8);
+  chickenBall(wingBatch, 0, -0.09, 0.045, 0.032, 0.07, 0.10, pal.tail, 0, 0, 0, 10, 7);
   const wingGeo = wingBatch.buildGeometry();
   const leftWing = new THREE.Mesh(wingGeo, material);
   const rightWing = new THREE.Mesh(wingGeo, material);
-  leftWing.position.set(-0.235, 0.36, -0.02);
-  rightWing.position.set(0.235, 0.36, -0.02);
+  leftWing.position.set(-0.236, 0.36, -0.01);
+  rightWing.position.set(0.236, 0.36, -0.01);
   for (const w of [leftWing, rightWing]) { w.castShadow = true; w.receiveShadow = true; root.add(w); }
 
   // ---- 头（可摆动/点头）----
   const head = new THREE.Group();
-  head.position.set(0, 0.5, 0.24);
+  head.position.set(0, 0.50, 0.185);
   const headBatch = new MeshBatch();
-  headBatch.addBox(0, 0.11, 0.03, 0.24, 0.26, 0.24, pal.body); // 头
-  headBatch.addBox(0, 0.27, 0.0, 0.06, 0.1, 0.2, COMB); // 鸡冠
-  headBatch.addBox(0, 0.24, 0.1, 0.05, 0.06, 0.06, COMB);
-  headBatch.addBox(0, 0.06, 0.18, 0.1, 0.07, 0.13, BEAK); // 喙
-  headBatch.addBox(0, -0.01, 0.16, 0.06, 0.09, 0.05, COMB); // 肉垂
-  headBatch.addBox(-0.07, 0.14, 0.15, 0.035, 0.045, 0.03, EYE);
-  headBatch.addBox(0.07, 0.14, 0.15, 0.035, 0.045, 0.03, EYE);
+  // 头 + 脸颊两团：脸颊那团略靠前，喙的根部才不会悬在空气里
+  chickenBall(headBatch, 0, 0.10, 0.015, 0.145, 0.15, 0.14, pal.body, 0, 0, 0, 12, 9);
+  chickenBall(headBatch, 0, 0.07, 0.055, 0.115, 0.115, 0.115, pal.body, 0, 0, 0, 12, 8);
+  // 喙：小圆锥，尖端略向下（鸡低头啄食时的角度）
+  chickenCone(headBatch, 0, 0.075, 0.185, 0.048, 0.13, BEAK, Math.PI / 2 + 0.12, 10);
+  // 鸡冠：三颗压扁的小球前后排开，比一整片锯齿更圆、更像手捏的
+  chickenBall(headBatch, 0, 0.245, 0.085, 0.034, 0.045, 0.042, COMB, 0, 0, 0, 8, 6);
+  chickenBall(headBatch, 0, 0.265, 0.035, 0.042, 0.062, 0.045, COMB, 0, 0, 0, 8, 6);
+  chickenBall(headBatch, 0, 0.25, -0.015, 0.034, 0.05, 0.04, COMB, 0, 0, 0, 8, 6);
+  // 肉垂：两小团，垂在喙下面
+  chickenBall(headBatch, -0.015, -0.005, 0.15, 0.026, 0.052, 0.028, COMB, 0, 0, 0.1, 8, 6);
+  chickenBall(headBatch, 0.015, -0.01, 0.155, 0.026, 0.046, 0.026, COMB, 0, 0, -0.1, 8, 6);
+  // 眼睛：小黑豆，往两侧分开一点才有「左右两只」的立体感
+  chickenBall(headBatch, -0.085, 0.12, 0.115, 0.021, 0.023, 0.018, EYE, 0, -0.3, 0, 8, 6);
+  chickenBall(headBatch, 0.085, 0.12, 0.115, 0.021, 0.023, 0.018, EYE, 0, 0.3, 0, 8, 6);
   head.add(part(headBatch, pal, material));
   root.add(head);
 
   // ---- 腿 ----
   const legBatch = new MeshBatch();
-  legBatch.addBox(0, -0.09, 0, 0.055, 0.18, 0.055, LEG);
-  legBatch.addBox(0, -0.185, 0.03, 0.1, 0.05, 0.14, LEG);
+  legBatch.addCylinder(0, -0.18, 0, 0.024, 0.019, 0.17, LEG, { sides: 6 });
+  // 脚：一个扁脚掌 + 两根撇开的小趾，方块鞋会立刻把鸡拉回体素世界
+  chickenBall(legBatch, 0, -0.178, 0.04, 0.05, 0.018, 0.065, LEG, 0, 0, 0, 8, 5);
+  chickenBall(legBatch, -0.032, -0.178, 0.075, 0.016, 0.013, 0.042, LEG, 0.1, 0.3, 0, 8, 5);
+  chickenBall(legBatch, 0.032, -0.178, 0.075, 0.016, 0.013, 0.042, LEG, 0.1, -0.3, 0, 8, 5);
   const legGeo = legBatch.buildGeometry();
   const leftLeg = new THREE.Group();
   const rightLeg = new THREE.Group();
@@ -283,15 +358,17 @@ export function buildChicken(material, paletteIndex = 0, scale = 0.85) {
   ring.renderOrder = 2;
   root.add(ring);
 
+  // 影子：压扁的椭圆比方块影子更贴合圆滚滚的身体
   const shadowBatch = new MeshBatch();
-  shadowBatch.addBox(0, 0.004, 0.06, 0.5, 0.01, 0.62, 0x314d46);
+  shadowBatch.addEllipsoid(0, 0.004, 0.06, 0.25, 0.01, 0.32, 0x314d46, { seg: 12, rings: 5 });
   const shadow = shadowBatch.build(new THREE.MeshBasicMaterial({
     color: 0x314d46, transparent: true, opacity: 0.16, depthWrite: false,
   }));
   root.add(shadow);
 
   root.scale.setScalar(scale);
-  return { root, head, leftLeg, rightLeg, leftWing, rightWing, ring, height: 0.72 * scale };
+  // 尾羽和鸡冠让实际轮廓比方块版高一点点，height 跟着调，卡片/交互的高度才对得上
+  return { root, head, leftLeg, rightLeg, leftWing, rightWing, ring, height: 0.82 * scale };
 }
 
 /* ------------------------------------------------------------------ *

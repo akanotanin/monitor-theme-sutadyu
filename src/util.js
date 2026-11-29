@@ -128,6 +128,165 @@ export class MeshBatch {
     return this.addBox(x, yBase + sy / 2, z, sx, sy, sz, hex, rotY);
   }
 
+  /* ------------------------------------------------------------------ *
+   * 圆润的几何（绘本风）
+   *
+   * ★为什么要有这一组：原来整个镇子只有 addBox 一种语言，
+   *   屋顶是「一层层往里收的方块」、树冠是「几块方块叠起来」，
+   *   出来就是体素/低多边形。吉卜力的形是圆的：树冠是几团球、
+   *   屋顶是一条弧、树干是圆台、灯柱是圆柱。
+   *   这些方法都只往同一份顶点缓冲里追加，所以画风变了，draw call 不变。
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 追加任意 BufferGeometry（带法线；有索引就用索引）。
+   * @param {THREE.BufferGeometry} geo
+   * @param {THREE.Matrix4} matrix
+   * @param {number} hex
+   */
+  addGeometry(geo, matrix, hex) {
+    const posAttr = geo.getAttribute('position');
+    const norAttr = geo.getAttribute('normal');
+    const index = geo.getIndex();
+    const base = this.vertCount;
+    const nm = new THREE.Matrix3().getNormalMatrix(matrix);
+    _color.setHex(hex);
+    const cr = _color.r, cg = _color.g, cb = _color.b;
+
+    for (let i = 0; i < posAttr.count; i++) {
+      _posV.fromBufferAttribute(posAttr, i).applyMatrix4(matrix);
+      this.pos.push(_posV.x, _posV.y, _posV.z);
+      if (norAttr) {
+        _tmpN.fromBufferAttribute(norAttr, i).applyMatrix3(nm).normalize();
+      } else {
+        _tmpN.set(0, 1, 0);
+      }
+      this.nor.push(_tmpN.x, _tmpN.y, _tmpN.z);
+      this.col.push(cr, cg, cb);
+    }
+    if (index) {
+      for (let i = 0; i < index.count; i++) this.idx.push(base + index.getX(i));
+    } else {
+      for (let i = 0; i < posAttr.count; i++) this.idx.push(base + i);
+    }
+    this.vertCount += posAttr.count;
+    return this;
+  }
+
+  /**
+   * 椭球（树冠的一团、角色的头、鸡的身体）。
+   * @param {object} [opts] seg/rings 细分；lump 把表面揉皱（0~0.4）；seed 揉皱的种子
+   */
+  addEllipsoid(cx, cy, cz, rx, ry, rz, hex, opts = {}) {
+    const { seg = 12, rings = 8, rotY = 0, lump = 0, seed = 1 } = opts;
+    const geo = new THREE.SphereGeometry(1, seg, rings);
+    if (lump > 0) {
+      const p = geo.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        // 方向向量哈希 → 半径缩放，做出"叶子团"的边缘
+        const h = Math.sin(x * 12.9898 * seed + y * 78.233 + z * 37.719 * seed) * 43758.5453;
+        const k = 1 + lump * ((h - Math.floor(h)) - 0.5) * 2;
+        p.setXYZ(i, x * k, y * k, z * k);
+      }
+      geo.computeVertexNormals();
+    }
+    _posV.set(cx, cy, cz);
+    _euler.set(0, rotY, 0);
+    _quat.setFromEuler(_euler);
+    _scaleV.set(rx, ry, rz);
+    _m4.compose(_posV, _quat, _scaleV);
+    return this.addGeometry(geo, _m4, hex);
+  }
+
+  /**
+   * 圆台/圆柱（树干、灯柱、木桶、柱子）。
+   * @param {number} yBase 底面 y
+   */
+  addCylinder(cx, yBase, cz, rBottom, rTop, height, hex, opts = {}) {
+    const { sides = 10, rotY = 0 } = opts;
+    const geo = new THREE.CylinderGeometry(rTop, rBottom, height, sides, 1, false);
+    _posV.set(cx, yBase + height / 2, cz);
+    _euler.set(0, rotY, 0);
+    _quat.setFromEuler(_euler);
+    _scaleV.set(1, 1, 1);
+    _m4.compose(_posV, _quat, _scaleV);
+    return this.addGeometry(geo, _m4, hex);
+  }
+
+  /**
+   * 胶囊（角色的身体、鸡的脖子、圆润的横杆）。
+   * @param {'y'|'x'|'z'} axis 长轴方向
+   */
+  addCapsule(cx, cy, cz, radius, length, hex, opts = {}) {
+    const { axis = 'y', seg = 10, rotY = 0 } = opts;
+    const geo = new THREE.CapsuleGeometry(radius, length, 4, seg);
+    _posV.set(cx, cy, cz);
+    _euler.set(
+      axis === 'x' ? 0 : axis === 'z' ? Math.PI / 2 : 0,
+      rotY,
+      axis === 'x' ? Math.PI / 2 : 0,
+    );
+    _quat.setFromEuler(_euler);
+    _scaleV.set(1, 1, 1);
+    _m4.compose(_posV, _quat, _scaleV);
+    return this.addGeometry(geo, _m4, hex);
+  }
+
+  /**
+   * 自由曲面网格。fn(u, v) 返回 [x, y, z]，u/v 都在 0~1。
+   * 用来做「一条弧线的屋面」「鼓起来的山坡」这类 addBox 拼不出来的东西。
+   * @param {(u:number, v:number) => [number,number,number]} fn
+   * @param {number} nu 横向分段
+   * @param {number} nv 纵向分段
+   * @param {number|((u:number,v:number)=>number)} hex 颜色或取色函数
+   * @param {boolean} [flip] 反向（从下面看是正面时用）
+   */
+  addSurface(fn, nu, nv, hex, flip = false) {
+    const base = this.vertCount;
+    const pts = [];
+    for (let iv = 0; iv <= nv; iv++) {
+      const row = [];
+      for (let iu = 0; iu <= nu; iu++) {
+        row.push(fn(iu / nu, iv / nv));
+      }
+      pts.push(row);
+    }
+    const colorAt = typeof hex === 'function' ? hex : () => hex;
+    for (let iv = 0; iv <= nv; iv++) {
+      for (let iu = 0; iu <= nu; iu++) {
+        const p = pts[iv][iu];
+        // 法线用邻点的叉积近似
+        const du = pts[iv][Math.min(iu + 1, nu)];
+        const dv = pts[Math.min(iv + 1, nv)][iu];
+        const ax = du[0] - p[0], ay = du[1] - p[1], az = du[2] - p[2];
+        const bx = dv[0] - p[0], by = dv[1] - p[1], bz = dv[2] - p[2];
+        let nx = ay * bz - az * by;
+        let ny = az * bx - ax * bz;
+        let nz = ax * by - ay * bx;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl;
+        if (flip) { nx = -nx; ny = -ny; nz = -nz; }
+        _color.setHex(colorAt(iu / nu, iv / nv));
+        this.pos.push(p[0], p[1], p[2]);
+        this.nor.push(nx, ny, nz);
+        this.col.push(_color.r, _color.g, _color.b);
+      }
+    }
+    for (let iv = 0; iv < nv; iv++) {
+      for (let iu = 0; iu < nu; iu++) {
+        const a = base + iv * (nu + 1) + iu;
+        const b = a + 1;
+        const c = a + (nu + 1);
+        const d = c + 1;
+        if (flip) { this.idx.push(a, b, d, a, d, c); }
+        else { this.idx.push(a, d, b, a, c, d); }
+      }
+    }
+    this.vertCount += (nu + 1) * (nv + 1);
+    return this;
+  }
+
   /**
    * 追加一个棱柱（圆柱近似），用于灯柱、木桶、树干等
    * @param {number} cx 中心 x
@@ -206,6 +365,15 @@ export class MeshBatch {
   /** 生成 BufferGeometry */
   buildGeometry() {
     const geo = new THREE.BufferGeometry();
+    /* ★法线兜底：任何一个退化三角形（叉积为 0）都会让 normalize() 出 NaN，
+       Lambert 拿到 NaN 就整片画成纯黑——屋顶檐口那圈黑边、屋檐下的黑块都是这个。
+       在这里统一把它们换成朝上的法线，比在每个 builder 里各写一遍可靠。 */
+    for (let i = 0; i < this.nor.length; i += 3) {
+      const x = this.nor[i], y = this.nor[i + 1], z = this.nor[i + 2];
+      if (!(Math.hypot(x, y, z) > 0.5)) {
+        this.nor[i] = 0; this.nor[i + 1] = 1; this.nor[i + 2] = 0;
+      }
+    }
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));

@@ -824,6 +824,140 @@
       scroll-behavior: auto !important;
     }
   }
+
+  /* ================================================================== *
+   * 绘本皮肤（吉卜力式）—— 覆盖层
+   *
+   * ★为什么用覆盖而不是改原规则：原 CSS 是原主题的骨架（布局、断点、动画时序
+   *   都和 JS 里的计量绑定），逐条改回去风险大。这里只在最后追加一层"脸色"：
+   *   纸更暖、墨更浅、角更圆、影子更软，标题换衬线体，读起来像故事书。
+   *   想回退只要删掉这一段。
+   * ================================================================== */
+  :root {
+    --ink: #473b2d;
+    --cream: #fbf3e2;
+    --paper: rgba(251, 243, 226, 0.95);
+    --line: rgba(122, 94, 62, 0.26);
+    --leaf: #6f8f5a;
+    --orange: #c37c4c;
+    --serif: "Songti SC", "SimSun", "Noto Serif SC", Georgia, serif;
+    --paper-grain:
+      radial-gradient(120% 90% at 18% 12%, rgba(255, 252, 240, 0.85), rgba(255, 252, 240, 0) 60%),
+      radial-gradient(90% 70% at 88% 88%, rgba(226, 205, 168, 0.35), rgba(226, 205, 168, 0) 65%);
+  }
+
+  .hud {
+    border-radius: 16px;
+    border-color: rgba(255, 255, 255, 0.55);
+    background: var(--paper-grain), linear-gradient(158deg, rgba(253, 246, 232, 0.97), rgba(246, 234, 210, 0.93));
+    box-shadow: 0 12px 30px rgba(88, 66, 42, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  }
+  .hud h1 { font-family: var(--serif); font-weight: 700; letter-spacing: 0.2em; color: #4b3d2d; }
+  .hud h1::before { border-radius: 2px; }
+  .hud kbd, .hud .row .tk {
+    border-radius: 7px;
+    background: linear-gradient(#fffaf0, #f2e5ca);
+    border: 1px solid rgba(122, 94, 62, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(88, 66, 42, 0.10);
+  }
+  .hud .dim, .hud .hud-site, .hud .row { color: #7a6249; }
+
+  .probe-bar {
+    border-radius: 999px;
+    background: var(--paper-grain), linear-gradient(#fdf6e7, #f5e9d1);
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 20px rgba(88, 66, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  }
+  .probe-bar .pp-cards, .probe-bar .pp-open {
+    border-radius: 999px;
+    border: 1px solid rgba(122, 94, 62, 0.22);
+    background: rgba(255, 252, 244, 0.9);
+    color: #5d4934;
+    box-shadow: 0 1px 2px rgba(88, 66, 42, 0.08);
+    transition: transform 0.12s ease, box-shadow 0.18s ease, background 0.18s ease;
+  }
+  .probe-bar .pp-cards:hover, .probe-bar .pp-open:hover {
+    transform: translateY(-1px);
+    background: #fffdf7;
+    box-shadow: 0 4px 10px rgba(88, 66, 42, 0.14);
+  }
+
+  #plist .sheet {
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    background: var(--paper-grain), linear-gradient(180deg, #fdf7e9, #f7ecd7);
+    box-shadow: 0 26px 70px rgba(70, 50, 30, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+  #plist header { border-bottom: 1px solid rgba(122, 94, 62, 0.16); }
+  #plist header h3 { font-family: var(--serif); letter-spacing: 0.16em; color: #4a3c2c; }
+  #plist-back, #plist-close {
+    border-radius: 12px;
+    background: rgba(255, 252, 244, 0.7);
+    border: 1px solid rgba(122, 94, 62, 0.2);
+    box-shadow: 0 1px 2px rgba(88, 66, 42, 0.08);
+  }
+  #plist-admin { border-radius: 999px; }
+  .pp-card {
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(255, 252, 244, 0.86), rgba(250, 241, 224, 0.8));
+    box-shadow: 0 6px 16px rgba(88, 66, 42, 0.08);
+    transition: transform 0.14s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+  .pp-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(122, 94, 62, 0.32);
+    box-shadow: 0 12px 26px rgba(88, 66, 42, 0.16);
+  }
+  .pc-name { font-family: var(--serif); letter-spacing: 0.04em; }
+  .pc-bar .track { height: 6px; background: rgba(122, 94, 62, 0.13); }
+  .pc-bar .fill { background: #7d9c66; }
+  .pc-bar .fill.warm { background: #d8a248; }
+  .pc-bar .fill.hot { background: #c96a58; }
+
+  #dialogue, #notice, #toast {
+    border-radius: 18px;
+    background: var(--paper-grain), linear-gradient(180deg, #fdf7e9, #f6ebd6);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 20px 48px rgba(88, 66, 42, 0.22);
+  }
+  #notice { border-radius: 20px; }
+  #notice h2 { font-family: var(--serif); letter-spacing: 0.22em; }
+  #speaker { font-family: var(--serif); letter-spacing: 0.14em; }
+
+  #prompt {
+    border-radius: 999px;
+    background: var(--paper-grain), linear-gradient(#fdf7e9, #f7ecd8);
+    border: 1px solid rgba(122, 94, 62, 0.24);
+    box-shadow: 0 6px 16px rgba(88, 66, 42, 0.16);
+  }
+  #prompt .key {
+    border-radius: 8px;
+    background: linear-gradient(#fff6df, #f2d9a0);
+    border: 1px solid rgba(140, 104, 56, 0.34);
+    box-shadow: inset 0 -2px 0 rgba(150, 110, 60, 0.22);
+  }
+
+  #sound-btn {
+    border-radius: 999px;
+    background: rgba(253, 247, 233, 0.9);
+    border: 1px solid rgba(122, 94, 62, 0.26);
+    color: #6a5540;
+    box-shadow: 0 3px 10px rgba(88, 66, 42, 0.12);
+  }
+
+  #loading { background: #f2dfba; }
+  #loading .ld-tip { font-family: var(--serif); letter-spacing: 0.18em; color: #6f5740; }
+
+  /* 触屏小地图和摇杆也统一成纸面 */
+  #minimap {
+    border-radius: 16px;
+    background: rgba(253, 247, 233, 0.86);
+    border: 1px solid rgba(122, 94, 62, 0.26);
+    box-shadow: 0 8px 20px rgba(88, 66, 42, 0.16);
+  }
+  #stick { background: rgba(253, 247, 233, 0.55); border: 1px solid rgba(122, 94, 62, 0.22); }
+  #stick-knob { background: rgba(255, 252, 244, 0.92); box-shadow: 0 3px 8px rgba(88, 66, 42, 0.2); }
 </style>
 </head>
 <body>

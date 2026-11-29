@@ -183,32 +183,39 @@ export const CROPS = [
 /* ------------------------------ 配色 ------------------------------ */
 
 export const C = {
-  dirtBase: 0x75583f,
-  grassWest: 0x78a06c,
-  grassEast: 0x6f9667,
-  rim: 0x7c9272,
+  dirtBase: 0x6f5a43,
+  /* 绘本风的草地不是「薄荷绿」，是带黄的橄榄绿：日照处发金、背光处发蓝。
+     明度压在一个窄带里——整片草地要像同一种颜料铺的，靠光而不是靠色块分层次。 */
+  grassWest: 0x86a355,
+  grassEast: 0x829e52,
+  rim: 0x7f9170,
   edge: [0x6f5541, 0x806047, 0x8c6a4b],
-  patch: [0x7da36b, 0x82a770, 0x769c68, 0x89ab72, 0x7a9f6b, 0x729765],
-  dirtPath: 0xcfa977,
-  pathTiles: [0xdfbd84, 0xe4c38c, 0xd6b27a, 0xe8ca94],
-  stoneBase: 0xb8a795,
-  stoneTiles: [0xded2bd, 0xcdbda7, 0xe7dbc5, 0xc1b09b],
-  water: 0x3f9ea8,
-  waterShallow: 0x77b9a7,
-  riverbed: 0x396f78,
+  patch: [0x8ba060, 0x8fa564, 0x7f9451, 0x93a968, 0x84995a, 0x7a8f4f],
+  /* 土路：吉卜力的路是"被踩出来的沙土"，不是金黄色。
+     原来 0xcfa977 在暖光下会发橙，压成灰沙色。 */
+  dirtPath: 0xcdb489,
+  /* 广场砖：四个色**互相靠得很近**。原来差 20 多个色阶，铺出来像棋盘格。 */
+  pathTiles: [0xd6bd94, 0xd9c19a, 0xd2b88e, 0xdcc6a0],
+  stoneBase: 0xb7a894,
+  stoneTiles: [0xd8cdb8, 0xd2c6b0, 0xdcd2be, 0xcdc1ab],
+  water: 0x4e93a8,
+  waterShallow: 0x8ec6b8,
+  riverbed: 0x3c6f78,
   bankStone: [0x9c9270, 0xa89d79, 0x8b886b],
-  wood: 0xa97949,
-  woodLight: [0xa97949, 0xb88953, 0xc0945e],
-  woodDark: 0x78583d,
-  woodMid: 0x9c7449,
+  wood: 0xa87b52,
+  woodLight: [0xa87b52, 0xb5885a, 0xc09262],
+  woodDark: 0x77573d,
+  woodMid: 0x9a7249,
   trunk: 0x8a6240,
   flowers: [0xe88783, 0xf0c45e, 0xb39aca, 0xf5dfac, 0xdc7894],
-  grass: [0x6f9154, 0x7f9e5b, 0x8ca764],
+  grass: [0x7d9459, 0x8ba263, 0x98ac6c],
+  /* 树冠：吉卜力的绿是「黄绿 → 橄榄 → 深蓝绿」的四级，
+     受光面偏黄、阴影偏蓝，中间不要跳色。 */
   leaves: [
-    ['#3f7356', '#578a60', '#6c9e68', '#7bad70'],
-    ['#4f7750', '#6a9258', '#7ea35f', '#90b36c'],
-    ['#3e6b62', '#4f8270', '#669477', '#7ca47c'],
-    ['#6e8547', '#879c52', '#9aab5e', '#aebb6e'],
+    ['#4b6b41', '#68854a', '#87a057', '#a3b96d'],
+    ['#57724a', '#718c52', '#8ea65e', '#aabf74'],
+    ['#44655c', '#5d8a6c', '#7ba379', '#96b98a'],
+    ['#77854a', '#8f9c55', '#a6b264', '#bcc57a'],
   ],
 };
 

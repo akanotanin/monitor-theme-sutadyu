@@ -14,35 +14,32 @@
 
 /** 6 个关键帧：相位 0~1（0 = 00:00，0.5 = 12:00） */
 const KEYS = [
-  // 深夜：★别只靠压 hemiInt 来造夜。
-  //   压 hemiInt（0.52）→ 实测 30.7% 画面 <20 亮度（死黑，草地读成一块黑）；
-  //   抬到 1.15 → 暗部有细节了，但「正午 vs 深夜」的亮度差从 1.22 掉到 0.76，
-  //   昼夜对比变弱、看着像「阴天」而不是「夜里」。
-  //   最终口径：hemiInt 抬到 1.12 保暗部细节，夜里主要靠 **sunInt 压到 0.35**
-  //   与冷色 bg/hemiSky 来区分昼夜——太阳几乎不投影，整场只剩环境光与路灯。
-  { p: 0.00, hemiSky: '#4a6386', hemiGround: '#26323f', hemiInt: 1.12,
-    sun: '#a8bcdc', sunInt: 0.35, bg: '#33405a', lamp: 1.00, elev: 34 },
+  // 深夜：绘本的夜是「蓝灰的墨」，不是黑。环境光留得很足，
+  // 让草地、屋顶在最暗的时刻也还有颜色可看，只剩灯是暖的。
+  { p: 0.00, hemiSky: '#3f5670', hemiGround: '#2a2f38', hemiInt: 0.88,
+    sun: '#9fb6d6', sunInt: 0.26, bg: '#2f3b4d', lamp: 1.00, elev: 34 },
   // 破晓
-  { p: 0.23, hemiSky: '#ffd2a8', hemiGround: '#5f6f58', hemiInt: 1.05,
-    sun: '#ffb07a', sunInt: 1.55, bg: '#e2c3a8', lamp: 0.85, elev: 30 },
+  { p: 0.23, hemiSky: '#ffd9b8', hemiGround: '#6b6a58', hemiInt: 1.02,
+    sun: '#ffb98a', sunInt: 1.05, bg: '#e8cbb0', lamp: 0.85, elev: 30 },
   // 清晨
-  { p: 0.33, hemiSky: '#fff0dc', hemiGround: '#536f78', hemiInt: 1.62,
-    sun: '#ffdfb5', sunInt: 2.40, bg: '#dfe5d8', lamp: 0.18, elev: 42 },
-  // 正午
-  { p: 0.50, hemiSky: '#fffaf0', hemiGround: '#5b7880', hemiInt: 1.74,
-    sun: '#fff2d8', sunInt: 2.62, bg: '#e4e9dc', lamp: 0.00, elev: 68 },
+  { p: 0.33, hemiSky: '#eaf3f8', hemiGround: '#b9a886', hemiInt: 0.98,
+    sun: '#fff0cf', sunInt: 2.38, bg: '#e6ecdf', lamp: 0.18, elev: 36 },
+  // 正午：暖阳压得住天光（约 2.6:1），影子才立得起来；
+  // 太阳压到 46°——原来 68° 太顶光，房子像没有体积的贴纸。
+  { p: 0.50, hemiSky: '#eef6fb', hemiGround: '#b9a886', hemiInt: 1.00,
+    sun: '#fff6de', sunInt: 2.58, bg: '#e9efe2', lamp: 0.00, elev: 46 },
   // 午后
-  { p: 0.68, hemiSky: '#fff0dc', hemiGround: '#536f78', hemiInt: 1.66,
-    sun: '#ffdfb5', sunInt: 2.45, bg: '#dfe5d8', lamp: 0.10, elev: 46 },
+  { p: 0.68, hemiSky: '#eaf3f8', hemiGround: '#b9a886', hemiInt: 1.00,
+    sun: '#fff0cf', sunInt: 2.46, bg: '#e6ecdf', lamp: 0.10, elev: 42 },
   // 黄昏
-  { p: 0.78, hemiSky: '#ffb98a', hemiGround: '#4f5a52', hemiInt: 1.18,
-    sun: '#ff8a5c', sunInt: 1.70, bg: '#e6b48c', lamp: 0.88, elev: 30 },
+  { p: 0.78, hemiSky: '#ffcfae', hemiGround: '#8a7560', hemiInt: 1.12,
+    sun: '#ff9f6e', sunInt: 1.15, bg: '#f0c4a2', lamp: 0.88, elev: 30 },
   // 入夜
-  { p: 0.86, hemiSky: '#7a6a86', hemiGround: '#33323f', hemiInt: 0.98,
-    sun: '#ab98c4', sunInt: 0.85, bg: '#584c60', lamp: 1.00, elev: 30 },
+  { p: 0.86, hemiSky: '#8f7f96', hemiGround: '#3c3a44', hemiInt: 0.86,
+    sun: '#b39cc8', sunInt: 0.48, bg: '#6a5c72', lamp: 1.00, elev: 30 },
   // 午夜之前回到深夜
-  { p: 1.00, hemiSky: '#4a6386', hemiGround: '#26323f', hemiInt: 1.12,
-    sun: '#a8bcdc', sunInt: 0.35, bg: '#33405a', lamp: 1.00, elev: 34 },
+  { p: 1.00, hemiSky: '#3f5670', hemiGround: '#2a2f38', hemiInt: 0.88,
+    sun: '#9fb6d6', sunInt: 0.26, bg: '#2f3b4d', lamp: 1.00, elev: 34 },
 ];
 
 const hex2rgb = (h) => {

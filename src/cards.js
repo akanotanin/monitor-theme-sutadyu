@@ -52,12 +52,12 @@ const CLIP_SHOW = 0.05;   // 回到 5% 以内才重新展开（滞回）
 const TEX_IDLE_MS = 60_000;
 
 const FONT = '"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif';
-const COL_BG = '#fffaf0';
-const COL_BORDER = 'rgba(120, 88, 56, 0.55)';
-const COL_INK = '#3f2d20';
+const COL_BG = '#fdf7ea';
+const COL_BORDER = 'rgba(122, 94, 62, 0.34)';
+const COL_INK = '#4a3c2c';
 const COL_DIM = '#7a6250';
 const COL_TRACK = 'rgba(120, 88, 56, 0.16)';
-const COL_SHADOW = 'rgba(96, 66, 38, 0.17)';
+const COL_SHADOW = 'rgba(88, 66, 42, 0.15)';
 const COL_LINE = 'rgba(120, 88, 56, 0.18)';
 const F_LOAD = 60, F_HOT = 85;  // 与列表页相同的高负载阈值
 
@@ -113,7 +113,7 @@ function roundRectPath(p, x, y, w, h, r) {
 /** 卡片外轮廓：圆角矩形 + 底部小指针。描边和填充走同一条路径，接缝不露线 */
 function cardPath(bodyH) {
   const p = new Path2D();
-  roundRectPath(p, 3, 3, DW - 6, bodyH - 6, 16);
+  roundRectPath(p, 3, 3, DW - 6, bodyH - 6, 18);
   const cx = DW / 2;
   const base = bodyH - 3;
   p.moveTo(cx - NOTCH_W / 2, base - 6);
@@ -134,7 +134,7 @@ function paintFrame(ctx, bodyH, accent) {
   ctx.restore();
   ctx.lineJoin = 'round';
   ctx.strokeStyle = COL_BORDER;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3;
   ctx.stroke(path);
   ctx.fillStyle = COL_BG;
   ctx.fill(path);
