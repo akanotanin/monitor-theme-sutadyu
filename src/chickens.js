@@ -648,25 +648,45 @@ export class ChickenHerd {
           const t = Math.max(0, c.peck) / 0.42;
           c.head.rotation.x = Math.sin((1 - t) * Math.PI) * 0.9;
         }
-        // 偶尔扇一下翅膀
-        const flap = Math.max(0, Math.sin(time * 0.9 + c.phase * 3) - 0.94) * 12;
-        c.leftWing.rotation.z = flap;
-        c.rightWing.rotation.z = -flap;
+        /* 扇翅膀：在线时偶尔扇一下；warn 的状态下扇得更勤、幅度更大，
+           再配一点急促的点头——不用看卡片也能看出"这台很忙"。 */
+        if (busy) {
+          const beat = Math.max(0, Math.sin(time * 5.2 + c.phase * 3) - 0.55) * 1.9;
+          c.leftWing.rotation.z = beat;
+          c.rightWing.rotation.z = -beat;
+          c.head.rotation.x += Math.sin(time * 9.0 + c.phase) * 0.10;
+          c.root.position.y += Math.abs(Math.sin(time * 7.5 + c.phase)) * 0.012;
+        } else {
+          const flap = Math.max(0, Math.sin(time * 0.9 + c.phase * 3) - 0.94) * 12;
+          c.leftWing.rotation.z = flap;
+          c.rightWing.rotation.z = -flap;
+        }
       } else {
-        // 离线：蹲下来不动
-        c.root.position.y = c.baseY - 0.05;
-        c.head.rotation.x = 0.28 + Math.sin(time * 0.7 + c.phase) * 0.03;
-        c.leftLeg.rotation.x *= 0.9;
-        c.rightLeg.rotation.x *= 0.9;
-        c.leftWing.rotation.z = 0.1;
-        c.rightWing.rotation.z = -0.1;
+        /* 离线：真的"蹲下去"。
+           原来只是整体下沉 5cm、头低一点——远看和站着几乎没差别，
+           得靠头顶的卡片才知道它掉线了。现在把腿收进身下、身体坐到地上、
+           头埋低、翅膀贴身，剪影和在线的小鸡完全不一样。 */
+        const sit = c.root.position.y;
+        const target = c.baseY - 0.085;
+        c.root.position.y = sit + (target - sit) * Math.min(1, dt * 6);
+        c.head.rotation.x = 0.5 + Math.sin(time * 0.5 + c.phase) * 0.02;   // 打盹似的极慢起伏
+        // 腿收进身下：前折到几乎贴住肚子
+        c.leftLeg.rotation.x += (1.15 - c.leftLeg.rotation.x) * Math.min(1, dt * 5);
+        c.rightLeg.rotation.x += (1.15 - c.rightLeg.rotation.x) * Math.min(1, dt * 5);
+        // 翅膀贴身收拢
+        c.leftWing.rotation.z += (0.02 - c.leftWing.rotation.z) * Math.min(1, dt * 4);
+        c.rightWing.rotation.z += (-0.02 - c.rightWing.rotation.z) * Math.min(1, dt * 4);
       }
 
       // 落脚高度：草地 0（小鸡脚底 -0.02，正好贴草面），桥面按桥板高度抬起来。
       // ★别直接用 groundHeight()：那是给玩家用的（含 0.1 的鞋底偏移），小鸡照抄会浮在草上。
-      const surfaceY = isOnBridge(c.pos.x, c.pos.z) ? groundHeight(c.pos.x, c.pos.z) : 0;
+      /* 落脚高度：桥面按桥板高度抬起来；台地上也要抬——否则小鸡会走进台地里面
+         （台地的挡土墙有碰撞，但台阶口是通的，鸡会从那儿上去然后陷进石板里）。 */
+      const gh = groundHeight(c.pos.x, c.pos.z);
+      const surfaceY = isOnBridge(c.pos.x, c.pos.z) ? gh : Math.max(0, gh - 0.1);
       c.baseY += (surfaceY - c.baseY) * Math.min(1, dt * 12);
-      if (offline) c.root.position.y = c.baseY - 0.05;
+      // 蹲下的高度在这里统一收口（上面那段缓动只是过渡，别被这一行覆盖回 -0.05）
+      if (offline) c.root.position.y = c.baseY - 0.085;
 
       c.root.position.x = c.pos.x;
       c.root.position.z = c.pos.z;

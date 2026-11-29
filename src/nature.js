@@ -11,6 +11,9 @@ import { paintMaterial } from './paint.js';
 
 const LEAF_SETS = C.leaves.map((arr) => arr.map((h) => parseInt(h.slice(1), 16)));
 
+const DETAIL_LOW = /[?&]detail=low/.test(typeof location !== 'undefined' ? location.search : '')
+  || (typeof window !== 'undefined' && window.__SUTADYU_CONFIG__ && window.__SUTADYU_CONFIG__.lowQuality === true);
+
 function buildTreeCanopy(palette, seed) {
   const b = new MeshBatch();
   const r = mulberry32(seed);
@@ -31,7 +34,8 @@ function buildTreeCanopy(palette, seed) {
     [0.58, 1.10, -0.54, 0.60, 0],
     [-0.10, 2.02, 0.06, 0.52, 3],
   ];
-  for (const [cx, cy, cz, rad, tone] of clumps) {
+  const useClumps = DETAIL_LOW ? clumps.slice(0, 7) : clumps;
+  for (const [cx, cy, cz, rad, tone] of useClumps) {
     // tone: 0=内暗 1=轮廓 2=中间 3=顶亮
     const color = palette[Math.min(palette.length - 1, tone)];
     b.addEllipsoid(cx, cy * 1.02, cz, rad * 1.04, rad * 0.92, rad, color, {
@@ -39,10 +43,12 @@ function buildTreeCanopy(palette, seed) {
     });
   }
   // 外形上的碎叶：让剪影有缺口，不像一个规整的球
-  for (const [ax, ay, az, ar] of [
+  /* 外形上的碎叶：让剪影有缺口。低细节档直接不给这张表。 */
+  const extraLeaves = DETAIL_LOW ? [] : [
     [-1.16, 1.42, 0.22, 0.34], [1.10, 1.30, -0.30, 0.32], [0.30, 1.84, 0.92, 0.30],
     [-0.42, 1.10, 1.18, 0.28], [0.86, 0.52, 0.72, 0.26],
-  ]) {
+  ];
+  for (const [ax, ay, az, ar] of extraLeaves) {
     b.addEllipsoid(ax, ay, az, ar, ar * 0.8, ar, palette[3], {
       seg: 8, rings: 6, lump: 0.45, seed: 9 + Math.floor(r() * 5),
     });
@@ -145,8 +151,8 @@ export function buildNature(voxelMaterial, keepouts = []) {
        这些树在可行走范围之外，不加碰撞体。 */
   {
     const ring = [];   // [x, z, scale]
-    const stepX = 1.55;
-    const stepZ = 1.45;
+    const stepX = DETAIL_LOW ? 2.6 : 1.55;
+    const stepZ = DETAIL_LOW ? 2.4 : 1.45;
     for (let x = -MAP.x2 - 2.4; x <= MAP.x2 + 2.4; x += stepX) {
       ring.push([x + (rng() - 0.5) * 0.8, -MAP.z2 - 2.2 - rng() * 1.6, 1.15 + rng() * 0.45]);
       ring.push([x + (rng() - 0.5) * 0.8, MAP.z2 + 2.2 + rng() * 1.6, 1.15 + rng() * 0.45]);
@@ -187,7 +193,7 @@ export function buildNature(voxelMaterial, keepouts = []) {
   const flowerPalette = C.flowers;
   /* ★野花从"均匀撒点"改成"一簇一簇"：吉卜力的草坡上花是成片开的，
      均匀随机会撒成一张胡椒面。这里先挑 40 来个花心，每个花心周围再散 6~14 朵。 */
-  const clusters = Math.round(38 * LAYOUT * LAYOUT);
+  const clusters = Math.round((DETAIL_LOW ? 13 : 38) * LAYOUT * LAYOUT);
   for (let c = 0; c < clusters; c++) {
     const cx = P(-20.5) + rng() * P(41);
     const cz = P(-17.5) + rng() * P(35);

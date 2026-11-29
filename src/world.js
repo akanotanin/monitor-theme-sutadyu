@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { MeshBatch, mulberry32 } from './util.js';
 import {
-  C, P, MAP, FARM, HOUSES, LAMPS, BENCHES, PLANTERS, CRATES, BARRELS, FENCES, SIGN, FOUNTAIN,
+  C, P, MAP, FARM, HOUSES, LAMPS, BENCHES, PLANTERS, CRATES, BARRELS, FENCES, SIGN, FOUNTAIN, TERRACE,
 } from './config.js';
 import { buildTerrain } from './terrain.js';
 import { buildRiver } from './river.js';
 import {
   buildHouse, buildFountain, buildSign, buildBench, buildLamp, buildCrate,
-  buildBarrel, buildFence, buildPlanter, buildDoorClutter, buildCat,
+  buildBarrel, buildFence, buildPlanter, buildDoorClutter, buildCat, buildTerrace,
 } from './buildings.js';
 import { buildFarm } from './farm.js';
 import { buildSmoke, buildFireflies } from './fx.js';
@@ -16,6 +16,31 @@ import { createMotes, createBirds } from './life.js';
 import { buildInhabitants } from './inhabitants.js';
 import { addRectCollider } from './collision.js';
 import { paintMaterial } from './paint.js';
+
+
+/* ------------------------------------------------------------------ *
+ * 夜里的一点"光在空气里"
+ *
+ * ★为什么单独做：夜里现在只有灯的实体和河面反光，缺一圈光晕；
+ *   窗户也只亮了自己，光没有落到地上。这两样都很便宜（几个加色 sprite），
+ *   但夜晚立刻从"把白天调暗"变成"有人住着"。
+ * ------------------------------------------------------------------ */
+
+/** 一张径向渐变的软光斑贴图（暖白，画在 canvas 上） */
+function glowTexture(inner = 'rgba(255,236,190,0.95)', outer = 'rgba(255,214,140,0)') {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, inner);
+  g.addColorStop(0.35, 'rgba(255,226,168,0.42)');
+  g.addColorStop(1, outer);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 /* ------------------------------------------------------------------ *
  * 把整个小镇拼起来
@@ -98,6 +123,23 @@ export function buildWorld(scene) {
   statics.addBox(rsX, 0.8, rsZ + 1.05, 0.55, 1.2, 0.1, 0x65859b);
   addRectCollider(rsX, rsZ, 1.4, 2.1);
 
+  /* ---- 镇内高台：三级台阶 + 矮挡土墙 ---- */
+  buildTerrace(statics, TERRACE);
+  {
+    const { x: tx, z: tz, w: tw, d: td, stepW } = TERRACE;
+    const half = tw / 2, halfD = td / 2;
+    // 三面墙压碰撞；南面只在台阶两侧压，台阶口留空
+    addRectCollider(tx, tz - halfD, tw, 0.3);
+    addRectCollider(tx - half, tz, 0.3, td);
+    addRectCollider(tx + half, tz, 0.3, td);
+    const seg = (tw - stepW) / 2;
+    if (seg > 0.1) {
+      addRectCollider(tx - half + seg / 2, tz + halfD, seg, 0.3);
+      addRectCollider(tx + half - seg / 2, tz + halfD, seg, 0.3);
+    }
+    // 台阶两侧的扶手位置不挡路，但把"从侧面爬上墙"堵死
+  }
+
   // 广场喷泉
   const fountainJets = [];
   buildFountain(statics, glows, FOUNTAIN.x, FOUNTAIN.z, fountainJets);
@@ -107,6 +149,20 @@ export function buildWorld(scene) {
   group.add(signPanel);
 
   // 长椅 / 路灯 / 花箱 / 木箱 / 木桶
+  /* 路灯的光晕：每盏灯一个加色 sprite，夜里随 lampLevel 亮起 */
+  const glowTex = glowTexture();
+  const lampHalos = [];
+  for (const [x, z] of LAMPS) {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: 0xffd79a, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true,
+    }));
+    sprite.position.set(x, 3.05, z);
+    sprite.scale.set(3.1, 3.1, 1);
+    group.add(sprite);
+    lampHalos.push(sprite);
+  }
+
   for (const [x, z, rot] of BENCHES) buildBench(statics, x, z, rot || 0);
   const lights = [];
   LAMPS.forEach(([x, z], i) => {
@@ -136,6 +192,23 @@ export function buildWorld(scene) {
   buildCat(statics, FOUNTAIN.x + 2.15, FOUNTAIN.z - 0.55, 2.1);
   buildCat(statics, HOUSES[0].x + 2.35, HOUSES[0].z + HOUSES[0].depth / 2 + 0.5, -0.7, 0x8d8f96);
 
+  /* 窗口落地的光：每栋房子门口一块加色光斑。
+     ★它跟的是"这户有没有人"——syncHouses 里把那户窗光的亮度算出来，这里照着调。 */
+  const windowPools = [];
+  for (const h of HOUSES) {
+    const geo = new THREE.PlaneGeometry(h.width * 0.9, 2.6);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      map: glowTex, color: 0xffcf82, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(h.x, 0.115, h.z + h.depth / 2 + 0.55);
+    mesh.renderOrder = 3;
+    group.add(mesh);
+    windowPools.push({ mesh, mat });
+  }
+
   const staticMesh = statics.build(voxel);
   staticMesh.castShadow = true;
   staticMesh.receiveShadow = true;
@@ -152,6 +225,7 @@ export function buildWorld(scene) {
   const keepouts = [
     ...HOUSES.map((h) => ({ x: h.x, z: h.z, r: Math.max(h.width, h.depth) * 0.5 + 1.2 })),
     { x: FOUNTAIN.x, z: FOUNTAIN.z, r: 2.8 },
+    { x: TERRACE.x, z: TERRACE.z, r: 3.6 },
     { x: SIGN.x, z: SIGN.z, r: 1.4 },
     { x: shedX, z: shedZ, r: 1.8 },
     { x: bayX, z: bayZ, r: 1.5 },
@@ -278,9 +352,14 @@ export function buildWorld(scene) {
       for (let i = 0; i < houseN; i++) {
         const hg = houseGlows[i];
         const srv = list.find((s, k) => keyOf(s, k) === this._houseBind[i]);
-        if (!srv) { hg.mat.color.setRGB(alpha, alpha, alpha); continue; }
+        if (!srv) {
+          hg.mat.color.setRGB(alpha, alpha, alpha);
+          if (windowPools[i]) windowPools[i].lit = 0;
+          continue;
+        }
         const st = srv.status;
         if (st === 'offline' || st === 'unknown') {
+          if (windowPools[i]) windowPools[i].lit = 0;
           // ★熄灯要「够狠」才看得出来：只压到灰会读成「灯光偏冷」而不是「没人在」。
           //   ★注意 setRGB 是**线性空间**：0.055 线性 ≈ sRGB 0x42，看上去仍是灰灯。
           //   要视觉上真的黑，线性值得降到 0.008 这个量级（≈ sRGB 0x20 以下）。
@@ -302,18 +381,21 @@ export function buildWorld(scene) {
     },
     interactables,
     update(dt, time, playerPos, lampLevel = 1) {
-      river.update(time, dt);
-      farm.update(time);
-      nature.update(time);
+      /* 减少动态：环境动画一律停住（树摆、浮尘、飞鸟、萤火虫、烟），
+         只保留玩家自己与鸡的动作——不然"静止"就变成了"卡住"。 */
+      const animTime = this.reduceMotion ? 0 : time;
+      river.update(animTime, dt);
+      farm.update(animTime);
+      nature.update(animTime);
       inhabitants.update(dt, time, playerPos);
-      smoke.update(time);
+      smoke.update(animTime);
       // 萤火虫只在夜里出来：lampLevel 由 daylight 给，白天是 0，正好当「天黑了没」用
       // ?fx=0 时传 0 让它整层收掉（否则 update 会把 visible 写回 true）
-      fireflies.update(time, fxOff ? 0 : lampLevel);
+      fireflies.update(animTime, fxOff ? 0 : lampLevel);
       // 浮尘与飞鸟：白天最明显，夜里收掉（夜里另有萤火虫）
       const dayness = Math.max(0, Math.min(1, 1 - lampLevel * 1.25));
-      motes.update(time, dayness);
-      birds.update(time, dayness);
+      motes.update(animTime, dayness);
+      birds.update(animTime, dayness);
 
       // 喷泉：小水柱往上冒再落回池里
       for (const j of jets) {
@@ -325,6 +407,19 @@ export function buildWorld(scene) {
           j.z + Math.sin(j.angle) * r
         );
         j.mesh.scale.y = 0.12 + n * 0.2;
+      }
+      /* 灯的光晕与窗光落地的光斑：都跟着 lampLevel 走，亮时微微呼吸 */
+      const breathe = 0.88 + 0.12 * Math.sin(time * 1.7);
+      for (let i = 0; i < lampHalos.length; i++) {
+        const sp = lampHalos[i];
+        sp.material.opacity = Math.max(0, lampLevel) * 0.5 * breathe;
+        sp.visible = lampLevel > 0.02;
+      }
+      for (let i = 0; i < windowPools.length; i++) {
+        const wp = windowPools[i];
+        const lit = wp.lit === undefined ? 1 : wp.lit;
+        wp.mat.opacity = Math.max(0, lampLevel) * lit * 0.34 * breathe;
+        wp.mesh.visible = wp.mat.opacity > 0.01;
       }
       // 路灯：随昼夜明灭（白天熄灭），亮着时微微呼吸
       for (let i = 0; i < lights.length; i++) {

@@ -360,6 +360,7 @@ export class PaintPipeline {
     this.ss = 1.0;
     this.width = 1;
     this.height = 1;
+    this.reduceMotion = false;
     this.uiGroup = null;
     this.overlayScanAt = -1;
 
@@ -481,7 +482,9 @@ export class PaintPipeline {
       (camera.right - camera.left) || 32,
       (camera.top - camera.bottom) || 24,
     );
-    u.uDappleDrift.value.set(time * 0.045, time * 0.028);
+    // 减少动态效果时，云影停在一个固定位置（不漂移）
+    const drift = this.reduceMotion ? 0 : time;
+    u.uDappleDrift.value.set(drift * 0.045, drift * 0.028);
     u.uNear.value = camera.near;
     u.uFar.value = camera.far;
     u.uTime.value = time;

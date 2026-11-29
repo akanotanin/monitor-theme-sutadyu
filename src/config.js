@@ -120,6 +120,20 @@ export const FENCES = [
   { x1: P(-16.8), z1: P(9.1), x2: P(-12.3), z2: P(9.1), n: FN(4) },
 ];
 
+/**
+ * 镇内的一处高台：3 级台阶 + 一圈矮挡土墙，台面比街面高 0.55。
+ * ★为什么加它：镇内地面一直是完全平的，镜头拉远之后整张图像一张贴纸。
+ *   一处 0.55 高的台地把前后景分开，也让"走上台阶"成为镇子里唯一的地形动作。
+ * 坐标系与世界一致（不是 P() 设计单位）。
+ */
+export const TERRACE = {
+  x: -6.2, z: -12.0,     // 中心
+  w: 5.0, d: 3.2,        // 台面尺寸
+  h: 0.55,               // 台面高度
+  stepD: 0.95,           // 台阶进深（在 +z 一侧，朝广场）
+  stepW: 1.7,            // 台阶宽度
+};
+
 export const SIGN = { x: P(-4.7), z: P(3.65) };
 export const FOUNTAIN = { x: P(-2), z: P(0) };
 
@@ -232,7 +246,26 @@ export function isOnBridge(x, z) {
 }
 
 /** 站上去之后脚底的高度 */
+/** 是否落在台地范围内（含台阶坡道） */
+function terraceHeight(x, z) {
+  const { x: cx, z: cz, w, d, h, stepD, stepW } = TERRACE;
+  const inX = Math.abs(x - cx) <= w / 2;
+  const inZ = Math.abs(z - cz) <= d / 2;
+  if (inX && inZ) return h;
+  // 台阶：台地南侧一条，越往南越低，走到街上正好接回 0.1
+  const stepX = Math.abs(x - cx) <= stepW / 2;
+  const stepZ1 = cz + d / 2;
+  if (stepX && z > stepZ1 && z <= stepZ1 + stepD) {
+    const t = 1 - (z - stepZ1) / stepD;
+    const steps = 3;
+    return 0.1 + (h - 0.1) * (Math.ceil(t * steps) / steps);
+  }
+  return null;
+}
+
 export function groundHeightAt(x, z) {
+  const th = terraceHeight(x, z);
+  if (th !== null) return th;
   if (isOnBridge(x, z)) {
     // 桥头做一点缓坡，走上去不会突然弹一下
     if (x < BRIDGE.x1 + 0.9) return 0.1 + (BRIDGE.deckY - 0.1) * ((x - BRIDGE.x1) / 0.9);

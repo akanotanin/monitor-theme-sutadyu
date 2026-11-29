@@ -520,6 +520,11 @@ let cruiseIdleMs = 30000;   // 30 秒没操作开始巡游
 }
 const REDUCE_MOTION_UI = typeof matchMedia === 'function'
   && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* ★主题原本只在「闲置巡游」里用了这个开关。这里把它接到环境动画上：
+   云影、浮尘、飞鸟、树摆、萤火虫、烟全部停住——整屏持续缓慢漂移对前庭敏感的人
+   是生理不适，不是审美问题。玩家和鸡的动作不受影响，否则静止会变成卡住。 */
+if (world) world.reduceMotion = REDUCE_MOTION_UI;
+paint.reduceMotion = REDUCE_MOTION_UI;
 
 const postcardHint = document.getElementById('postcard-hint');
 let hintTimer = 0;

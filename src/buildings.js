@@ -161,13 +161,18 @@ function blob(batch, x, z, w, d) {
  * 檐下单独翻一层，读作深檐投影。
  * @returns {{yAt:Function, z1:number, z2:number, halfW:number, thick:number, ridgeY:number}}
  */
+const ROOF_DETAIL_LOW = /[?&]detail=low/.test(typeof location !== 'undefined' ? location.search : '')
+  || (typeof window !== 'undefined' && window.__SUTADYU_CONFIG__ && window.__SUTADYU_CONFIG__.lowQuality === true);
+
 function addCurvedRoof(batch, cfg) {
-  const {
+  let {
     x, z, width, depth, eaveY, ridgeY,
     overhangX = 0.72, overhangZ = 0.62,
     roofC, roofAltC, trimC = TIMBER,
     nu = 40, nv = 12, rows = 7, thick = 0.16,
   } = cfg;
+  // 低细节档：屋面细分减半（弧线还是弧线，只是少几段）
+  if (ROOF_DETAIL_LOW) { nu = Math.min(nu, 24); nv = Math.min(nv, 7); rows = Math.min(rows, 5); }
   const halfW = width / 2 + overhangX;
   const z1 = z - depth / 2 - overhangZ;
   const z2 = z + depth / 2 + overhangZ;
@@ -222,6 +227,23 @@ function addCurvedRoof(batch, cfg) {
       const u = 0.14 + i * 0.18;
       batch.addBox(xAt(s, 0.94), yAt(u, 0.94) - 0.16, zAt(u), 0.26, 0.1, 0.09, TIMBER);
     }
+  }
+
+  /* 檐口的一排瓦当：小圆片压在檐边，远看就是一条断断续续的亮线。
+     ★为什么值得加：弧面屋面现在是一整片，檐口没有"收边"，
+       远看像一块布盖在房子上。有了瓦当，屋面的边缘才落到木构上。 */
+  for (const s of [-1, 1]) {
+    for (let i = 0; i <= 12; i++) {
+      const u = i / 12;
+      const x = xAt(s, 1) - s * 0.06;
+      batch.addCylinder(x, yAt(u, 1) - 0.20, zAt(u), 0.085, 0.075, 0.07,
+        i % 2 ? shadeHex(roofAltC, 1.06) : shadeHex(roofC, 1.12), { sides: 8, rotY: Math.PI / 2 });
+    }
+  }
+  /* 檐下木构：椽子之间再压一道深色，读作"檐底的黑" */
+  for (const s of [-1, 1]) {
+    const x = xAt(s, 0.97);
+    batch.addCapsule(x, yAt(0.5, 0.97) - 0.26, z, 0.05, (z2 - z1) - 0.5, 0x4a3527, { axis: 'z', seg: 6 });
   }
 
   // 屋脊：一根圆木 + 一排脊瓦，剪影是一条起伏的线
@@ -663,6 +685,90 @@ export function buildHouse(batch, glass, cfg) {
  * ------------------------------------------------------------------ */
 
 /** 八角石栏 + 两重水碗 + 顶上一只铜鸭子 */
+
+
+/* ------------------------------------------------------------------ *
+ * 镇内高台：3 级台阶 + 一圈矮挡土墙
+ *
+ * ★为什么要它：镇内地面本来是纯平的，镜头一拉远整张图就是一张贴纸。
+ *   一处 0.55 米的高台（比人矮、比膝盖高）能把前后景分开，
+ *   也让"走上台阶"成为镇子里唯一的地形动作。
+ * ★可行性靠两条：config 的 groundHeightAt 已经把台面和台阶坡度算进去，
+ *   这里的挡土墙只在四周压碰撞，台阶口留空——不会出现"看得见上不去"。
+ * ------------------------------------------------------------------ */
+export function buildTerrace(batch, t) {
+  const { x: cx, z: cz, w, d, h, stepD, stepW } = t;
+  const x1 = cx - w / 2, x2 = cx + w / 2;
+  const z1 = cz - d / 2, z2 = cz + d / 2;
+
+  // 台面：石板铺地，两档色错开
+  const tiles = [0xd6c9b0, 0xcdbfa4, 0xdacdb5, 0xc9bb9f];
+  for (let ix = 0; ix < 5; ix++) {
+    for (let iz = 0; iz < 3; iz++) {
+      const tx = x1 + (ix + 0.5) * (w / 5);
+      const tz = z1 + (iz + 0.5) * (d / 3);
+      batch.addBox(tx, h - 0.03, tz, w / 5 - 0.05, 0.06, d / 3 - 0.05,
+        tiles[(ix + iz * 2) % tiles.length]);
+    }
+  }
+
+  // 挡土墙：三面 + 南面留出台阶口。顶上一圈圆石压顶
+  const T = 0.24;
+  const wall = (wx, wz, ww, wd) => {
+    batch.addCylinder(wx, 0.1, wz, 0.0, 0.0, 0, 0x000000, { sides: 3 }); // 占位（不绘制）
+    batch.addBox(wx, h / 2 + 0.1, wz, ww, h, wd, 0xa79a83);
+    // 石缝：沿墙身压两道浅色横线
+    batch.addBox(wx, h * 0.42 + 0.1, wz, ww + 0.02, 0.05, wd + 0.02, 0xbbae96);
+    batch.addBox(wx, h * 0.78 + 0.1, wz, ww + 0.02, 0.05, wd + 0.02, 0xbbae96);
+  };
+  wall(cx, z1 + T / 2, w, T);                        // 北
+  wall(x1 + T / 2, cz, T, d);                        // 西
+  wall(x2 - T / 2, cz, T, d);                        // 东
+  const southSeg = (w - stepW) / 2;
+  wall(x1 + southSeg / 2, z2 - T / 2, southSeg, T);  // 南（左）
+  wall(x2 - southSeg / 2, z2 - T / 2, southSeg, T);  // 南（右）
+
+  // 压顶圆石：让墙顶不是一条硬直线
+  for (let i = 0; i <= 8; i++) {
+    const tx = x1 + (i / 8) * w;
+    batch.addEllipsoid(tx, h + 0.12, z1 + T / 2, 0.16, 0.10, 0.16, 0xd2c6ae, { seg: 8, rings: 6, lump: 0.2, seed: 11 + i });
+  }
+  for (const sx of [x1 + T / 2, x2 - T / 2]) {
+    for (let i = 0; i <= 6; i++) {
+      const tz = z1 + (i / 6) * d;
+      batch.addEllipsoid(sx, h + 0.12, tz, 0.16, 0.10, 0.16, 0xd2c6ae, { seg: 8, rings: 6, lump: 0.2, seed: 23 + i + sx });
+    }
+  }
+
+  // 台阶：三级，踏面与坡道对得上（每级 0.95/3 深、抬 0.15）
+  const rise = (h - 0.1) / 3;
+  for (let s = 0; s < 3; s++) {
+    const sz = z2 + stepD * (1 - (s + 0.5) / 3);
+    const topY = 0.1 + rise * (3 - s);
+    batch.addBox(cx, topY - 0.055, sz, stepW, topY - 0.05, stepD / 3 + 0.04, 0xbfb096);
+    batch.addBox(cx, topY - 0.055, sz, stepW - 0.12, topY - 0.11, stepD / 3 + 0.02, 0xcabca1);
+  }
+
+  // 台面上的花池：矮石沿 + 一圈花
+  const bx = cx - w * 0.24, bz = z1 + d * 0.3;
+  batch.addCylinder(bx, h + 0.02, bz, 0.62, 0.58, 0.16, 0xb7a992, { sides: 10 });
+  batch.addEllipsoid(bx, h + 0.14, bz, 0.5, 0.10, 0.5, 0x5d7f4a, { seg: 10, rings: 6, lump: 0.2, seed: 31 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    batch.addEllipsoid(bx + Math.cos(a) * 0.28, h + 0.26, bz + Math.sin(a) * 0.28,
+      0.075, 0.075, 0.075, [0xe88783, 0xf0c45e, 0xb39aca, 0xf5dfac, 0xdc7894, 0xe88783][i], { seg: 7, rings: 5 });
+  }
+
+  // 台面上的长椅：两根圆木脚 + 三根座条，朝着广场
+  const sx2 = cx + w * 0.22, sz2 = z1 + d * 0.34;
+  for (const dx of [-0.42, 0.42]) {
+    batch.addCylinder(sx2 + dx, h, sz2, 0.06, 0.05, 0.34, C.woodDark, { sides: 6 });
+  }
+  for (let i = -1; i <= 1; i++) {
+    batch.addCapsule(sx2, h + 0.34, sz2 + i * 0.15, 0.05, 1.1, C.woodLight[1], { axis: 'x', seg: 6 });
+  }
+  batch.addCapsule(sx2, h + 0.62, sz2 - 0.26, 0.05, 1.1, C.woodDark, { axis: 'x', seg: 6 });
+}
 
 /* ------------------------------------------------------------------ *
  * 喷泉

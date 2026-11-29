@@ -183,11 +183,21 @@ function buildBridge(batch) {
   const deckY = 0.23;
   const cx = (x1 + x2) / 2;
   const half = (x2 - x1) / 2;
-  // 桥面木板
-  for (let x = x1; x <= x2 + 0.01; x += 0.42) {
-    batch.addBox(x, deckY, 0, 0.38, 0.18, 3.08, C.woodLight[Math.floor(Math.abs(x * 7) % 3)]);
-    batch.addBox(x, 0.325, z1 + 0.42, 0.07, 0.025, 0.07, 0x675441);
-    batch.addBox(x, 0.325, z2 - 0.42, 0.07, 0.025, 0.07, 0x675441);
+  /* 桥面：一排横放的圆木（沿 z 轴），不是方木板。
+     ★顶面高度必须仍是 0.32：桥是可走的路面，groundHeightAt 和碰撞都按这个高度算的，
+       圆木半径 0.09 → 圆心落在 deckY 上，顶面正好压平。 */
+  /* ★圆木要"挨着"：上一版半径 0.092、间距 0.42，木头之间空出 0.24，
+     从 45° 看下去能直接看见河面——桥读成了一把晾鱼架。
+     现在半径 0.20、间距 0.40：相邻两根正好叠住一点点，拼成一整片圆木桥面，
+     缝还在（看得出是一根根木头），但不会再漏。顶面仍压平在 0.32。 */
+  for (let x = x1; x <= x2 + 0.01; x += 0.40) {
+    const yc = deckY - 0.11;
+    batch.addCapsule(x, yc, 0, 0.20, 2.86, C.woodLight[Math.floor(Math.abs(x * 7) % 3)],
+      { axis: 'z', seg: 9 });
+  }
+  // 桥面两端的封边：一小段圆木压住最外侧
+  for (const ex of [x1 - 0.02, x2 + 0.02]) {
+    batch.addCapsule(ex, deckY - 0.11, 0, 0.19, 2.9, C.woodMid, { axis: 'z', seg: 9 });
   }
   // 两侧栏杆（跟着桥长走，别写死）
   for (const s of [-1, 1]) {
@@ -195,14 +205,22 @@ function buildBridge(batch) {
     batch.addBox(cx, 0.76, z, half * 2 + 0.25, 0.16, 0.16, C.woodDark);
     batch.addBox(cx, 1.17, z, half * 2 + 0.25, 0.14, 0.14, C.woodMid);
     for (let x = x1; x <= x2 + 0.1; x += 1.18) {
-      batch.addBox(x, 0.75, z, 0.2, 1.28, 0.2, 0x6f533b);
-      batch.addBox(x, 1.43, z, 0.29, 0.13, 0.29, 0xb58c57);
+      // 栏杆立柱：圆木柱 + 圆头，和桥面/河岸同一套语言
+      batch.addCylinder(x, 0.12, z, 0.105, 0.092, 1.3, 0x6f533b, { sides: 8 });
+      batch.addEllipsoid(x, 1.44, z, 0.115, 0.09, 0.115, 0xb58c57, { seg: 8, rings: 6 });
     }
     addRectColliderMinMax(x1 - 0.1, z - 0.16, x2 + 0.1, z + 0.16);
   }
-  // 桥头踏石
-  batch.addBox(x1 - 0.23, 0.11, 0, 0.48, 0.17, 2.9, 0xb69a6f);
-  batch.addBox(x2 + 0.23, 0.11, 0, 0.48, 0.17, 2.9, 0xb69a6f);
+  /* 桥台：压在岸边的两组石砌墩子。
+     原来是一块方踏石，改成一排大小不一的圆石，和河岸的石头同一套语言。
+     高度不变（顶面 0.2 左右），走上去不会硌脚。 */
+  for (const [bx, dir] of [[x1 - 0.26, -1], [x2 + 0.26, 1]]) {
+    batch.addEllipsoid(bx, 0.10, 0, 0.30, 0.20, 2.85, C.bankStone[0], { seg: 10, rings: 7, lump: 0.12, seed: bx });
+    for (let z = -1.35; z <= 1.35; z += 0.68) {
+      batch.addEllipsoid(bx + dir * 0.10, 0.17, z, 0.20, 0.16, 0.30,
+        C.bankStone[1 + (Math.abs(Math.round(z * 3)) % 2)], { seg: 8, rings: 6, lump: 0.26, seed: bx + z });
+    }
+  }
 }
 
 /** 河岸边的小石头、芦苇、睡莲
